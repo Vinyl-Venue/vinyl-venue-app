@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import SiteFooter from './SiteFooter'
+import PlatformCounters from './PlatformCounters'
 
 function LandingPage() {
   return (
@@ -22,6 +23,7 @@ function LandingPage() {
               Sign in
             </Link>
           </div>
+          <PlatformCounters className="mt-10 max-w-xl mx-auto px-4" />
         </div>
       </div>
       <SiteFooter />

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import Header from './Header'
 import BandSection from './BandSection'
 import TryNewWidget from './TryNewWidget'
+import PlatformCounters from './PlatformCounters'
 import { supabase } from './supabaseClient'
 import { useAuth } from './AuthContext'
 import { displayNameFor, avatarPlaceholder } from './utils'
@@ -126,6 +127,8 @@ function DiscoverPage() {
         <p className="text-text-muted font-sans text-sm mb-8">
           Find collectors, bandmates, and new tastes to follow.
         </p>
+
+        <PlatformCounters className="mb-8" />
 
         <div className="mb-10 flex flex-col gap-4">
           <BandSection bandName={bandName} />

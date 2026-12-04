@@ -8,6 +8,7 @@ const TYPE_ICONS = {
   want_match: '🎯',
   want_expiring: '⏳',
   want_expired: '⌛',
+  milestone: '🎉',
   auction_won: '🏆',
   auction_ended_sold: '💰',
   auction_ended_no_bids: '❌',
@@ -156,7 +157,9 @@ function NotificationBell() {
     }
 
     // Alert reminders point back at your own profile, where My Most Wanted lives (from_user_id is you).
-    if (!n.type || n.type === 'wishlist_match' || n.type === 'want_expiring' || n.type === 'want_expired') {
+    // Milestones (first record, 10 records, first follower...) land on a profile too: your own,
+    // or for a first follower, theirs (from_user_id is the new follower).
+    if (!n.type || n.type === 'wishlist_match' || n.type === 'want_expiring' || n.type === 'want_expired' || n.type === 'milestone') {
       return (
         <Link
           to={`/profile/${n.from_user_id}`}
