@@ -276,13 +276,13 @@ export async function discogsVersions(masterId, format = 'Vinyl', opts = {}) {
 }
 
 export async function discogsSearch(title, artist, extra = {}) {
-  // extra: { label, year, country, format } — sent as real structured
+  // extra: { label, year, country, catno, format } — sent as real structured
   // Discogs search parameters rather than blended into one free-text
   // string. format is optional here — the discogs-lookup Edge Function
   // already defaults to "Vinyl" server-side when it's omitted, since
   // this is a vinyl-only platform. Pass format explicitly only when a
   // caller wants to override that default (e.g. an "All formats" toggle).
-  const { label = '', year = '', country = '', format, barcode = '', runout = '', q = '' } = extra
+  const { label = '', year = '', country = '', catno = '', format, barcode = '', runout = '', q = '' } = extra
 
   const params = new URLSearchParams()
   params.set('action', 'search')
@@ -291,6 +291,7 @@ export async function discogsSearch(title, artist, extra = {}) {
   if (label) params.set('label', label)
   if (year) params.set('year', String(year))
   if (country) params.set('country', country)
+  if (catno) params.set('catno', catno)
   if (barcode) params.set('barcode', barcode)
   // Matrix / runout text etched in the vinyl: `runout` matches it as an exact phrase, `q` loosely.
   if (runout) params.set('runout', runout)

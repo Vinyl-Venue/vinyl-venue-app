@@ -39,6 +39,9 @@ function ForgotPasswordPage() {
       <form className="flex flex-col gap-2.5 w-72" onSubmit={handleSubmit}>
         <input
           type="email"
+          name="email"
+          id="forgot-email"
+          autoComplete="username"
           placeholder="Email"
           value={email}
           onChange={(event) => setEmail(event.target.value)}

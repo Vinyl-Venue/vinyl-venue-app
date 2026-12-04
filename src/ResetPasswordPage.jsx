@@ -36,6 +36,9 @@ function ResetPasswordPage() {
       <form className="flex flex-col gap-2.5 w-72" onSubmit={handleSubmit}>
         <input
           type="password"
+          name="password"
+          id="reset-password"
+          autoComplete="new-password"
           placeholder="New password (at least 8 characters)"
           value={password}
           onChange={(event) => setPassword(event.target.value)}

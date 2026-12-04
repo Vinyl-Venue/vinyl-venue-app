@@ -5,6 +5,7 @@ import { discogsSearch, discogsFetchRelease, fuzzyMatchKey } from './utils'
 import SidePanel from './SidePanel'
 import ScanCrateReviewRow from './ScanCrateReviewRow'
 import ScanCrateDetailRow from './ScanCrateDetailRow'
+import { rankCandidates, searchPlan, looksRelated } from './scanPressingMatch'
 
 // Crate Scan — capture, identify, and review/confirm.
 //
@@ -219,6 +220,11 @@ function ScanCrateModal({ onClose, onImport, existingAlbums = [] }) {
       artist: item.artist || '',
       confidence: item.confidence || 'low',
       note: item.note || null,
+      // What the spine itself says about the pressing, used to search Discogs
+      // for the exact one instead of every pressing of the title.
+      label: item.label || '',
+      catalogNumber: item.catalogNumber || '',
+      matchedBy: null,
       discogsStatus: 'searching',
       candidates: [],
       enriched: null,
@@ -228,7 +234,7 @@ function ScanCrateModal({ onClose, onImport, existingAlbums = [] }) {
     persistReviewItems(initial)
 
     for (const item of initial) {
-      await searchDiscogsFor(item.key, item.title, item.artist)
+      await searchDiscogsFor(item.key, item.title, item.artist, { label: item.label, catalogNumber: item.catalogNumber })
       // A brief pause between each item — Discogs throttles bursts of
       // rapid requests, and a 25+ record scan can otherwise fire 40-50+
       // calls in a few seconds, causing later items to fail and get
@@ -237,12 +243,30 @@ function ScanCrateModal({ onClose, onImport, existingAlbums = [] }) {
     }
   }
 
-  async function searchDiscogsFor(key, title, artist, isRetry = false) {
+  async function searchDiscogsFor(key, title, artist, hints = {}, isRetry = false) {
     updateItem(key, { discogsStatus: 'searching' })
 
-    const { results, error: searchError } = await discogsSearch(title, artist)
+    // Most specific search first (catalog number, then label), then the plain
+    // title + artist search. The first one that returns related results wins.
+    let results = null
+    let matchedBy = null
+    let failed = false
+    for (const step of searchPlan(title, artist, hints)) {
+      const { results: found, error: searchError } = await discogsSearch(step.title, step.artist, step.extra)
+      if (searchError || !found) {
+        failed = true
+        break
+      }
+      const usable = step.kind === 'plain' ? found : found.filter((r) => looksRelated(r, title, artist))
+      if (usable.length > 0) {
+        results = usable
+        matchedBy = step.kind === 'plain' ? null : step.kind
+        break
+      }
+      await sleep(250)
+    }
 
-    if (searchError || !results) {
+    if (failed) {
       if (!isRetry) {
         // One retry after a short backoff — most failures at this point
         // are Discogs rate-limiting a burst, not a genuine absence of
@@ -250,23 +274,27 @@ function ScanCrateModal({ onClose, onImport, existingAlbums = [] }) {
         // of them instead of silently mislabeling real albums as
         // unmatched.
         await sleep(1200)
-        return searchDiscogsFor(key, title, artist, true)
+        return searchDiscogsFor(key, title, artist, hints, true)
       }
       updateItem(key, { discogsStatus: 'none', candidates: [] })
       return
     }
 
-    if (results.length === 0) {
+    if (!results || results.length === 0) {
       updateItem(key, { discogsStatus: 'none', candidates: [] })
       return
     }
 
-    if (results.length === 1) {
-      await applyCandidate(key, results[0].id)
+    // Pressings that agree with the spine (catalog number, then label) go first.
+    const ranked = rankCandidates(results, hints)
+
+    if (ranked.length === 1) {
+      updateItem(key, { candidates: ranked, matchedBy })
+      await applyCandidate(key, ranked[0].id)
       return
     }
 
-    updateItem(key, { discogsStatus: 'ambiguous', candidates: results })
+    updateItem(key, { discogsStatus: 'ambiguous', candidates: ranked, matchedBy })
   }
 
   async function applyCandidate(key, candidateId) {
@@ -313,7 +341,12 @@ function ScanCrateModal({ onClose, onImport, existingAlbums = [] }) {
 
   function handleRetrySearch(key) {
     const item = reviewItems.find((it) => it.key === key)
-    if (item) searchDiscogsFor(key, item.title, item.artist)
+    if (item) searchDiscogsFor(key, item.title, item.artist, { label: item.label, catalogNumber: item.catalogNumber })
+  }
+
+  // Re-opens the list of possible pressings for a record that was matched automatically.
+  function handleChangePressing(key) {
+    updateItem(key, { discogsStatus: 'ambiguous' })
   }
 
   function handleContinueFromReview() {
@@ -538,6 +571,7 @@ function ScanCrateModal({ onClose, onImport, existingAlbums = [] }) {
                   onToggleInclude={handleToggleInclude}
                   onSelectCandidate={applyCandidate}
                   onRetrySearch={handleRetrySearch}
+                  onChangePressing={handleChangePressing}
                 />
               ))}
             </div>

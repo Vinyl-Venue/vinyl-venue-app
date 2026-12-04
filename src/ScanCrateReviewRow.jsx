@@ -1,3 +1,7 @@
+import { useState } from 'react'
+import SelectedPressingPreview from './marketplace/SelectedPressingPreview'
+import { MATCH_LABELS } from './scanPressingMatch'
+
 const PLACEHOLDER = "https://placehold.co/60x60/1c1a15/1c1a15"
 
 const CONFIDENCE_COLORS = {
@@ -10,8 +14,19 @@ const CONFIDENCE_COLORS = {
 // actual enrichment logic (searching Discogs, resolving ambiguous matches)
 // lives in ScanCrateModal and is passed in via callbacks, so this stays
 // easy to reason about on its own.
-function ScanCrateReviewRow({ item, isDuplicate, onFieldChange, onToggleInclude, onSelectCandidate, onRetrySearch }) {
+function ScanCrateReviewRow({ item, isDuplicate, onFieldChange, onToggleInclude, onSelectCandidate, onRetrySearch, onChangePressing }) {
   const coverUrl = item.enriched?.coverImageUrl || PLACEHOLDER
+  const [comparingId, setComparingId] = useState(null)
+  const [showOthers, setShowOthers] = useState(false)
+
+  // Pressings that agree with the spine come first; the rest wait behind one tap so the
+  // likely ones are not buried in a long list.
+  const candidates = item.candidates || []
+  const spineMatches = candidates.filter((c) => c.spineMatch)
+  const others = candidates.filter((c) => !c.spineMatch)
+  const foldOthers = spineMatches.length > 0 && others.length > 0 && !showOthers
+  const visibleCandidates = foldOthers ? spineMatches : candidates
+  const spineClue = [item.label, item.catalogNumber].filter(Boolean).join(' · ')
 
   return (
     <div className="bg-surface border border-border rounded p-3 font-sans">
@@ -62,6 +77,13 @@ function ScanCrateReviewRow({ item, isDuplicate, onFieldChange, onToggleInclude,
             </p>
           )}
 
+          {spineClue && (
+            <p className="text-[11px] text-text-muted mb-1.5">
+              <span className="text-text-faint">Read from the spine: </span>
+              <span className="font-mono text-text">{spineClue}</span>
+            </p>
+          )}
+
           {item.discogsStatus === 'searching' && (
             <p className="text-[11px] text-text-muted m-0">Searching Discogs...</p>
           )}
@@ -71,9 +93,25 @@ function ScanCrateReviewRow({ item, isDuplicate, onFieldChange, onToggleInclude,
           )}
 
           {item.discogsStatus === 'matched' && (
-            <p className="text-[11px] text-accent font-bold m-0">
-              Matched on Discogs{item.enriched?.year ? ` · ${item.enriched.year}` : ''}
-            </p>
+            <div>
+              <p className="text-[11px] text-accent font-bold m-0">
+                Matched on Discogs{item.enriched?.year ? ` · ${item.enriched.year}` : ''}
+                {item.matchedBy ? ` · by ${MATCH_LABELS[item.matchedBy]}` : ''}
+              </p>
+              {(item.enriched?.label || item.enriched?.catalogNumber) && (
+                <p className="text-[11px] text-text-muted m-0 mt-0.5">
+                  {[item.enriched.label, item.enriched.catalogNumber, item.enriched.pressingCountry].filter(Boolean).join(' · ')}
+                </p>
+              )}
+              {candidates.length > 1 && (
+                <button
+                  onClick={() => onChangePressing(item.key)}
+                  className="text-[11px] text-accent bg-transparent border-0 cursor-pointer underline p-0 mt-0.5"
+                >
+                  Not this pressing? Change
+                </button>
+              )}
+            </div>
           )}
 
           {item.discogsStatus === 'none' && (
@@ -90,24 +128,78 @@ function ScanCrateReviewRow({ item, isDuplicate, onFieldChange, onToggleInclude,
 
           {item.discogsStatus === 'ambiguous' && (
             <div>
-              <p className="text-[11px] text-text-muted mb-1.5">Multiple possible matches — pick one:</p>
-              <div className="flex flex-col gap-1 max-h-56 overflow-y-auto">
-                {item.candidates.map((candidate) => (
-                  <button
-                    key={candidate.id}
-                    onClick={() => onSelectCandidate(item.key, candidate.id)}
-                    className="flex items-center gap-2 bg-bg border border-border rounded px-2 py-1.5 text-left cursor-pointer hover:border-accent"
-                  >
-                    <img src={candidate.thumb || PLACEHOLDER} alt="" className="w-6 h-6 object-cover rounded flex-shrink-0" />
-                    <span className="text-[11px] text-text flex-1 min-w-0 truncate">
-                      {candidate.title}
-                      <span className="text-text-faint block">
-                        {[candidate.year, candidate.format, candidate.country].filter(Boolean).join(' · ')}
-                      </span>
-                    </span>
-                  </button>
-                ))}
+              <p className="text-[11px] text-text-muted mb-1.5">
+                {spineMatches.length > 0
+                  ? `${spineMatches.length} pressing${spineMatches.length === 1 ? '' : 's'} match${spineMatches.length === 1 ? 'es' : ''} what's on the spine. Pick yours, or tap Compare to check photos:`
+                  : 'Multiple possible matches. Pick yours, or tap Compare to check photos:'}
+              </p>
+              <div className="flex flex-col gap-1.5 max-h-80 overflow-y-auto">
+                {visibleCandidates.map((candidate) => {
+                  const open = comparingId === candidate.id
+                  return (
+                    <div key={candidate.id} className={`bg-bg border rounded ${candidate.spineMatch ? 'border-accent' : 'border-border'}`}>
+                      <div className="flex items-start gap-2 p-2">
+                        <img src={candidate.thumb || PLACEHOLDER} alt="" className="w-12 h-12 object-cover rounded flex-shrink-0 bg-surface" />
+                        <div className="min-w-0 flex-1">
+                          <p className="m-0 text-[12px] font-semibold text-text truncate">{candidate.title}</p>
+                          {(candidate.label || candidate.catno) && (
+                            <p className={`m-0 text-[11px] truncate ${candidate.spineMatch ? 'text-accent font-bold' : 'text-text-muted'}`}>
+                              {[candidate.label, candidate.catno].filter(Boolean).join(' · ')}
+                            </p>
+                          )}
+                          <p className="m-0 text-[11px] text-text-faint truncate">
+                            {[candidate.year, candidate.country, candidate.format].filter(Boolean).join(' · ')}
+                          </p>
+                          {candidate.spineMatch && (
+                            <span className="inline-block mt-0.5 text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-accent text-bg">
+                              {candidate.spineMatch === 'catalog' ? 'Catalog number matches spine' : 'Label matches spine'}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-col gap-1 flex-shrink-0">
+                          <button
+                            onClick={() => onSelectCandidate(item.key, candidate.id)}
+                            className="text-[11px] font-semibold bg-accent text-bg border-0 rounded px-2 py-1 cursor-pointer"
+                          >
+                            This is mine
+                          </button>
+                          <button
+                            onClick={() => setComparingId(open ? null : candidate.id)}
+                            className="text-[11px] bg-transparent text-text-muted border border-border rounded px-2 py-1 cursor-pointer hover:border-accent hover:text-accent"
+                          >
+                            {open ? 'Hide' : 'Compare'}
+                          </button>
+                        </div>
+                      </div>
+                      {open && (
+                        <div className="px-2 pb-2">
+                          <SelectedPressingPreview
+                            releaseId={candidate.id}
+                            heading="Compare with your record"
+                            details={{ year: candidate.year, country: candidate.country, label: candidate.label, catno: candidate.catno, format: candidate.format }}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
               </div>
+              {foldOthers && (
+                <button
+                  onClick={() => setShowOthers(true)}
+                  className="mt-1.5 text-[11px] text-accent bg-transparent border-0 cursor-pointer underline p-0"
+                >
+                  Show {others.length} other pressing{others.length === 1 ? '' : 's'}
+                </button>
+              )}
+              {!foldOthers && spineMatches.length > 0 && others.length > 0 && (
+                <button
+                  onClick={() => setShowOthers(false)}
+                  className="mt-1.5 text-[11px] text-accent bg-transparent border-0 cursor-pointer underline p-0"
+                >
+                  Show only the {spineMatches.length} that match the spine
+                </button>
+              )}
             </div>
           )}
         </div>

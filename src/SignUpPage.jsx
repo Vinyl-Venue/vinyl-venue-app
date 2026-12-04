@@ -44,6 +44,9 @@ function SignUpPage() {
       <form className="flex flex-col gap-2.5 w-72" onSubmit={handleSubmit}>
         <input
           type="email"
+          name="email"
+          id="signup-email"
+          autoComplete="username"
           placeholder="Email"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
@@ -52,6 +55,9 @@ function SignUpPage() {
         />
         <input
           type="password"
+          name="password"
+          id="signup-password"
+          autoComplete="new-password"
           placeholder="Password (at least 8 characters)"
           value={password}
           onChange={(event) => setPassword(event.target.value)}

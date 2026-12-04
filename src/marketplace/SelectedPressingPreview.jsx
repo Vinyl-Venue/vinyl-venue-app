@@ -14,7 +14,7 @@ const RUNOUT = /matrix|runout|etch|stamper/i
 // Shown after a pressing has been chosen: its Discogs photos (click to enlarge), the
 // runout text Discogs lists for it, and a link to the release. The point is for the
 // user to hold their record next to it and confirm it is the same pressing.
-function SelectedPressingPreview({ releaseId, details = {} }) {
+function SelectedPressingPreview({ releaseId, details = {}, heading = 'Your selected pressing' }) {
   const [state, setState] = useState({ loading: true, preview: null, error: '' })
   const [open, setOpen] = useState(null) // index of the enlarged image
 
@@ -50,7 +50,7 @@ function SelectedPressingPreview({ releaseId, details = {} }) {
     <div className="mb-3 max-w-xl border border-border rounded bg-surface p-3 font-sans">
       <div className="flex items-start justify-between gap-3 mb-2">
         <div className="min-w-0">
-          <p className="m-0 font-mono text-[10px] tracking-wider uppercase text-text-faint">Your selected pressing</p>
+          <p className="m-0 font-mono text-[10px] tracking-wider uppercase text-text-faint">{heading}</p>
           {summary && <p className="m-0 mt-0.5 text-[13px] font-semibold text-text">{summary}</p>}
           {traits && <p className="m-0 text-[12px] text-text-muted">{traits}</p>}
         </div>
