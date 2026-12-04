@@ -13,6 +13,7 @@ const LISTING_BADGES = {
 function RecordCard({ title, artist, year, genre, imageUrl, isInCollection, listing, onDelete, onClick, onEdit }) {
   function handleDeleteClick(event) {
     event.stopPropagation()
+    if (!window.confirm(`Delete "${title}" from your shelf? This can't be undone.`)) return
     onDelete()
   }
 

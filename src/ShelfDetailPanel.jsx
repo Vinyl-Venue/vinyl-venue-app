@@ -1,4 +1,5 @@
 import AlbumDetailContent from './AlbumDetailContent'
+import DeleteAlbumButton from './DeleteAlbumButton'
 
 // The Shelf's reserved right-hand detail column. A normal in-layout element
 // (position: sticky, no portal): it scrolls with the page until it reaches
@@ -13,7 +14,7 @@ import AlbumDetailContent from './AlbumDetailContent'
 // carries condition editing and the listing form for the owner) plus a
 // quick-action row: owner gets Edit and Move to crate, a visitor gets
 // Add to my Most wanted.
-function ShelfDetailPanel({ album, onClose, isOwnAlbum, onEdit, onMoveToCrate, onAddToMostWanted, addedToMostWanted }) {
+function ShelfDetailPanel({ album, onClose, isOwnAlbum, onEdit, onMoveToCrate, onDelete, onAddToMostWanted, addedToMostWanted }) {
   return (
     <div
       className="hidden lg:block bg-surface border border-border sticky top-4 overflow-y-auto self-start"
@@ -31,10 +32,13 @@ function ShelfDetailPanel({ album, onClose, isOwnAlbum, onEdit, onMoveToCrate, o
           <AlbumDetailContent key={album.id} album={album} onClose={onClose} isOwnAlbum={isOwnAlbum} />
           <div className="border-t border-border p-5 flex flex-col gap-2 font-sans">
             {isOwnAlbum ? (
-              <div className="flex gap-2">
-                <button onClick={() => onEdit(album)} className="flex-1 min-h-11 bg-surface text-text border border-border-strong text-sm cursor-pointer">Edit album</button>
-                <button onClick={() => onMoveToCrate(album)} className="flex-1 min-h-11 bg-surface text-text border border-border-strong text-sm cursor-pointer">Move to crate</button>
-              </div>
+              <>
+                <div className="flex gap-2">
+                  <button onClick={() => onEdit(album)} className="flex-1 min-h-11 bg-surface text-text border border-border-strong text-sm cursor-pointer">Edit album</button>
+                  <button onClick={() => onMoveToCrate(album)} className="flex-1 min-h-11 bg-surface text-text border border-border-strong text-sm cursor-pointer">Move to crate</button>
+                </div>
+                {onDelete && <DeleteAlbumButton key={album.id} album={album} onDelete={onDelete} />}
+              </>
             ) : (
               <button
                 onClick={() => onAddToMostWanted(album)}

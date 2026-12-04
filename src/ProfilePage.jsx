@@ -40,6 +40,7 @@ import MiniCratesPreview from './profile/MiniCratesPreview'
 import ShelfToolbar from './profile/ShelfToolbar'
 import ShelfAlbumGrid from './profile/ShelfAlbumGrid'
 import ShelfEmptyState from './profile/ShelfEmptyState'
+import DeleteAlbumButton from './DeleteAlbumButton'
 
 const MAX_WISHLIST_RANK = 25
 
@@ -289,15 +290,37 @@ function ProfilePage() {
   }
 
   async function handleDeleteAlbum(idToDelete) {
+    // Deleting an album detaches its listing rather than removing it, which
+    // would leave a live listing with no record behind it. Check the database
+    // (not just what this page loaded) and ask for the listing to come down first.
+    const { data: openListings, error: listingError } = await supabase
+      .from('listings')
+      .select('id')
+      .eq('album_id', idToDelete)
+      .eq('status', 'active')
+      .limit(1)
+
+    if (listingError) {
+      console.error('Error checking listings before delete:', listingError.message)
+      window.alert('Could not check this album before deleting it. Please try again.')
+      return
+    }
+    if (openListings && openListings.length > 0) {
+      window.alert('This album has an active listing. Take the listing down first, then delete it.')
+      return
+    }
+
     const { error } = await supabase.from('albums').delete().eq('id', idToDelete)
 
     if (error) {
       console.error('Error deleting album:', error.message)
+      window.alert('Could not delete this album. Please try again.')
       return
     }
 
     const remaining = albums.filter((album) => album.id !== idToDelete)
     setAlbums(remaining)
+    setSelectedAlbum((current) => (current && current.id === idToDelete ? null : current))
     refreshRarity(remaining)
   }
 
@@ -684,6 +707,7 @@ function ProfilePage() {
             isOwnAlbum={isOwnProfile}
             onEdit={startEditAlbum}
             onMoveToCrate={openCrates}
+            onDelete={handleDeleteAlbum}
             onAddToMostWanted={handleAddToMyMostWanted}
             addedToMostWanted={!!selectedAlbum && addedToMostWanted.includes(selectedAlbum.id)}
           />
@@ -758,6 +782,11 @@ function ProfilePage() {
       {selectedAlbum && (
         <SidePanel onClose={() => setSelectedAlbum(null)} width={480} overlayOnly>
           <AlbumDetailContent key={selectedAlbum.id} album={selectedAlbum} isOwnAlbum={isOwnProfile} />
+          {isOwnProfile && (
+            <div className="border-t border-border p-5">
+              <DeleteAlbumButton key={selectedAlbum.id} album={selectedAlbum} onDelete={handleDeleteAlbum} />
+            </div>
+          )}
         </SidePanel>
       )}
 
