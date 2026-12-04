@@ -1,11 +1,11 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
 import { supabase } from './supabaseClient'
 import { useAuth } from './AuthContext'
-import { discogsSearch, discogsFetchRelease, fuzzyMatchKey } from './utils'
+import { discogsSearch, discogsFetchRelease, discogsPreview, fuzzyMatchKey } from './utils'
 import SidePanel from './SidePanel'
 import ScanCrateReviewRow from './ScanCrateReviewRow'
 import ScanCrateDetailRow from './ScanCrateDetailRow'
-import { rankCandidates, searchPlan, looksRelated, hintsOf } from './scanPressingMatch'
+import { rankCandidates, searchPlan, looksRelated, hintsOf, dedupeIdentical } from './scanPressingMatch'
 
 // Crate Scan — capture, identify, and review/confirm.
 //
@@ -290,7 +290,9 @@ function ScanCrateModal({ onClose, onImport, existingAlbums = [] }) {
     }
 
     // Pressings that agree with the spine (catalog number, then label) go first.
-    const ranked = rankCandidates(results, hints)
+    // Listings Discogs holds twice for the same pressing are merged, so only genuinely different
+    // pressings are offered. If a listing's details cannot be loaded it just stays in the list.
+    const ranked = await dedupeIdentical(rankCandidates(results, hints), discogsPreview, sleep)
 
     if (ranked.length === 1) {
       updateItem(key, { candidates: ranked, matchedBy })

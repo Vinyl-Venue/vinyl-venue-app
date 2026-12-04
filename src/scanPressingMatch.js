@@ -102,3 +102,98 @@ export function searchPlan(title, artist, hints = {}) {
 }
 
 export const MATCH_LABELS = { catalog: 'catalog number', label: 'label' }
+
+// ---- Telling look-alike listings apart --------------------------------------------------
+// Discogs often holds several listings for what looks like one pressing. Two listings are treated
+// as the same pressing only when everything Discogs records about them agrees: the label, catalog
+// number, country, year and format wording from the search result, plus the label entries and
+// every identifier on the full listing (runout / matrix etchings, barcode, label codes, plant
+// codes). Listings that differ keep their own card, each marked with what only it lists.
+
+function candidateSignature(c) {
+  return [norm(c.label), norm(c.catno), canonCountry(c.country), String(c.year || ''), norm(c.format)].join('|')
+}
+
+function identifierMap(preview) {
+  const m = new Map()
+  for (const i of preview?.identifiers || []) {
+    if (!i.value) continue
+    m.set(`${norm(i.type)}:${norm(i.value)}`, `${i.type || 'Identifier'}: ${i.value}`)
+  }
+  return m
+}
+
+function labelsKey(preview) {
+  return (preview?.labels || []).map((l) => `${norm(l.name)}:${norm(l.catno)}`).sort().join(',')
+}
+
+function fullKey(preview) {
+  return `${[...identifierMap(preview).keys()].sort().join('|')}#${labelsKey(preview)}`
+}
+
+// cands: ranked results. fetchPreview(id) -> { preview }. pause(ms) spaces the requests out so
+// Discogs does not throttle a busy scan. At most maxFetch listings are opened per record.
+// Returns the list with identical listings merged into one (mergedCount / mergedIds on the one
+// kept) and onlyHere (what that listing alone lists) on the listings that still look alike.
+export async function dedupeIdentical(cands, fetchPreview, pause, maxFetch = 8) {
+  const groups = new Map()
+  cands.forEach((c, i) => {
+    const sig = candidateSignature(c)
+    if (!groups.has(sig)) groups.set(sig, [])
+    groups.get(sig).push(i)
+  })
+
+  const previews = new Map()
+  let fetched = 0
+  const out = cands.map((c) => ({ ...c }))
+  const removed = new Set()
+
+  for (const idxs of groups.values()) {
+    if (idxs.length < 2) continue
+    for (const i of idxs) {
+      if (fetched >= maxFetch) break
+      try {
+        await pause(250)
+        const { preview } = await fetchPreview(cands[i].id)
+        fetched += 1
+        if (preview) previews.set(cands[i].id, preview)
+      } catch {
+        // Leave this one unchecked; it simply stays listed.
+      }
+    }
+    const checked = idxs.filter((i) => previews.has(cands[i].id))
+    if (checked.length < 2) continue
+
+    // Merge listings whose full data is identical, keeping the best-ranked one.
+    const byKey = new Map()
+    for (const i of checked) {
+      const k = fullKey(previews.get(cands[i].id))
+      if (!byKey.has(k)) byKey.set(k, [])
+      byKey.get(k).push(i)
+    }
+    for (const same of byKey.values()) {
+      const [keep, ...rest] = same
+      if (rest.length === 0) continue
+      out[keep].mergedCount = rest.length
+      out[keep].mergedIds = rest.map((i) => cands[i].id)
+      rest.forEach((i) => removed.add(i))
+    }
+
+    // For the look-alikes that remain, note what only each one lists.
+    const remaining = checked.filter((i) => !removed.has(i))
+    if (remaining.length >= 2) {
+      const maps = new Map(remaining.map((i) => [i, identifierMap(previews.get(cands[i].id))]))
+      for (const i of remaining) {
+        const others = remaining.filter((j) => j !== i)
+        const only = []
+        for (const [k, text] of maps.get(i)) {
+          if (!others.some((j) => maps.get(j).has(k))) only.push(text)
+        }
+        out[i].onlyHere = only.slice(0, 4)
+        out[i].lookAlike = true
+      }
+    }
+  }
+
+  return out.filter((_, i) => !removed.has(i))
+}

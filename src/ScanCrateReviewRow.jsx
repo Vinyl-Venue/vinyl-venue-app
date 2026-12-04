@@ -156,13 +156,33 @@ function ScanCrateReviewRow({ item, isDuplicate, onFieldChange, onToggleInclude,
                         <div className="min-w-0 flex-1">
                           <p className="m-0 text-[12px] font-semibold text-text truncate">{candidate.title}</p>
                           {(candidate.label || candidate.catno) && (
-                            <p className={`m-0 text-[11px] truncate ${candidate.spineMatch ? 'text-accent font-bold' : 'text-text-muted'}`}>
+                            <p className={`m-0 text-[11px] break-words ${candidate.spineMatch ? 'text-accent font-bold' : 'text-text-muted'}`}>
                               {[candidate.label, candidate.catno].filter(Boolean).join(' · ')}
                             </p>
                           )}
-                          <p className="m-0 text-[11px] text-text-faint truncate">
+                          <p className="m-0 text-[11px] text-text-faint break-words">
                             {[candidate.year, candidate.country, candidate.format].filter(Boolean).join(' · ')}
                           </p>
+                          {candidate.mergedCount > 0 && (
+                            <p className="m-0 mt-0.5 text-[11px] text-text-muted">
+                              {candidate.mergedCount} identical Discogs listing{candidate.mergedCount === 1 ? '' : 's'} merged into this one
+                            </p>
+                          )}
+                          {candidate.lookAlike && (
+                            <p className="m-0 mt-0.5 text-[11px] text-[#b7791f]">
+                              {candidate.onlyHere?.length > 0
+                                ? `Only this listing shows: ${candidate.onlyHere.join('; ')}`
+                                : 'Same details as the other listing here, but it lists fewer markings'}
+                            </p>
+                          )}
+                          <a
+                            href={`https://www.discogs.com/release/${candidate.id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[11px] text-accent underline"
+                          >
+                            View on Discogs
+                          </a>
                           {candidate.spineReasons?.length > 0 && (
                             <span className={`inline-block mt-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded ${candidate.spineMatch ? 'bg-accent text-bg' : 'bg-border text-text-muted'}`}>
                               Matches spine: {candidate.spineReasons.join(', ')}
