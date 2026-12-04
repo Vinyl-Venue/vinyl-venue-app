@@ -2,6 +2,18 @@ import BadgesSection from '../BadgesSection'
 import { getCollectionTier } from '../utils'
 
 function ShelfStats({ realAlbums, topArtist, topGenre, topDuplicate, userId, isOwnProfile }) {
+  if (realAlbums.length === 0) {
+    return (
+      <div className="border-t border-border pt-4 mb-4 font-sans">
+        <h2 className="m-0 font-serif italic font-normal text-[28px] leading-tight text-text mb-2">By the numbers</h2>
+        <div className="bg-surface border border-dashed border-border rounded px-3 py-3 text-xs text-text-muted">
+          {isOwnProfile
+            ? 'Your numbers start with your first record: total albums, most collected artist and genre, and your first badge.'
+            : 'Numbers appear once there are records on the shelf.'}
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="border-t border-border pt-4 mb-4 font-sans">
       <h2 className="m-0 font-serif italic font-normal text-[28px] leading-tight text-text mb-2">By the numbers</h2>

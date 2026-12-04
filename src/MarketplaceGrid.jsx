@@ -123,7 +123,7 @@ function ListingTile({ group, onSelectListing, watch, dealFor }) {
 
 function MarketplaceGrid({ listings, onSelectListing, watch, dealFor }) {
   if (listings.length === 0) {
-    return <p className="text-text-muted font-sans text-sm">No active listings yet.</p>
+    return <p className="text-text-muted font-sans text-sm">No active listings yet. List a record from your shelf to be the first, or set a price alert on something you want.</p>
   }
 
   return (

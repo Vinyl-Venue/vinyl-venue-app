@@ -346,7 +346,7 @@ function ShelfWallView({ albums, onSelectAlbum, isOwnProfile }) {
           </p>
           {isOwnProfile && (
             <p className="text-xs text-text-faint mt-4">
-              Use <strong className="text-text-muted">+ Add album</strong> above to add one by hand, or <strong className="text-text-muted">Scan Crate</strong> to add several at once.
+              Use <strong className="text-text-muted">+ Add album</strong> to add one by hand, or <strong className="text-text-muted">Scan Crate</strong> to add several at once.
             </p>
           )}
         </div>

@@ -663,7 +663,7 @@ function CrateSection({ userId, isOwnProfile, realAlbums, onOpenAlbum }) {
       )}
 
       {crates.length === 0 && !creatingCrate && (
-        <p className="text-xs text-text-faint">{isOwnProfile ? 'No crates yet.' : 'No crates shared yet.'}</p>
+        <p className="text-xs text-text-faint">{isOwnProfile ? 'No crates yet. Crates group records into themes, like late-night jazz or road-trip rock. Create one to start.' : 'No crates shared yet.'}</p>
       )}
 
       <div className="flex flex-wrap gap-3">

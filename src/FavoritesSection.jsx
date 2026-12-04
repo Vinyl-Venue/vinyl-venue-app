@@ -391,7 +391,7 @@ function FavoritesSection({ userId, isOwnProfile, realAlbums, onOpenAlbum, compa
             {favoriteAlbums.map(renderFavoriteCard)}
             {favoriteAlbums.length === 0 && addingType !== 'album' && (
               <p className="text-xs text-text-faint">
-                {isOwnProfile ? 'Nothing added yet.' : 'No favorite albums yet.'}
+                {isOwnProfile ? 'Add the albums you would save from a fire.' : 'No favorite albums yet.'}
               </p>
             )}
           </div>
@@ -414,7 +414,7 @@ function FavoritesSection({ userId, isOwnProfile, realAlbums, onOpenAlbum, compa
             {favoriteArtists.map(renderFavoriteCard)}
             {favoriteArtists.length === 0 && addingType !== 'artist' && (
               <p className="text-xs text-text-faint">
-                {isOwnProfile ? 'Nothing added yet.' : 'No favorite artists yet.'}
+                {isOwnProfile ? 'Add the artists you cannot live without.' : 'No favorite artists yet.'}
               </p>
             )}
           </div>
@@ -437,7 +437,7 @@ function FavoritesSection({ userId, isOwnProfile, realAlbums, onOpenAlbum, compa
             {favoriteSongs.map(renderFavoriteCard)}
             {favoriteSongs.length === 0 && addingType !== 'song' && (
               <p className="text-xs text-text-faint">
-                {isOwnProfile ? 'Nothing added yet.' : 'No favorite songs yet.'}
+                {isOwnProfile ? 'Add a few songs that define you.' : 'No favorite songs yet.'}
               </p>
             )}
           </div>

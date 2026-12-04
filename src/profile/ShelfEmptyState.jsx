@@ -5,8 +5,8 @@ function ShelfEmptyState({ isOwnProfile, onAddOne, onScan, onImport }) {
       <div className="font-serif italic text-[22px]">{isOwnProfile ? 'Your shelf is empty' : 'This shelf is empty'}</div>
       <div className="text-sm text-text-muted max-w-md">
         {isOwnProfile
-          ? 'Add your first album, scan a crate, or import a CSV. Rarity ranks appear once you have albums.'
-          : "They haven't added any albums yet."}
+          ? 'Every record you add gets a rarity rank and a price estimate, and can be listed for sale or trade. Add one by hand, scan a whole crate, or import a CSV.'
+          : "Nothing on this shelf yet. Follow them from the top of the page and you'll see their records here as soon as they land."}
       </div>
       {isOwnProfile && (
         <div className="flex gap-2 flex-wrap justify-center">

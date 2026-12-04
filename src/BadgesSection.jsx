@@ -89,7 +89,7 @@ function BadgesSection({ userId, isOwnProfile, realAlbums, inline = false }) {
 
   const pillList = badges.length === 0 ? (
     <p className="text-xs text-text-faint">
-      {isOwnProfile ? 'None earned yet — keep collecting.' : 'No badges yet.'}
+      {isOwnProfile ? 'None yet. Add records, follow collectors, and complete a sale or trade to earn badges.' : 'No badges yet.'}
     </p>
   ) : (
     <div className="flex flex-wrap gap-2">

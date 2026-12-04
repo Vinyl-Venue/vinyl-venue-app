@@ -315,7 +315,7 @@ function RecommendedListenSection({ userId, isOwnProfile, realAlbums, onOpenAlbu
 
         {recommendations.length === 0 && !adding ? (
           <p className="text-xs text-text-faint">
-            {isOwnProfile ? 'Nothing recommended yet.' : 'No recommendations yet.'}
+            {isOwnProfile ? 'Nothing recommended yet. Share a record you love so your followers have something to spin.' : 'No recommendations yet.'}
           </p>
         ) : (
           <div className="flex flex-col gap-2">

@@ -99,7 +99,7 @@ function MostWantedWidget({ title = 'Most Wanted', limit = 10, defaultMode = 'gl
 
       {!loading && items.length === 0 && (
         <p className="text-sm text-text-muted">
-          {mode === 'global' ? 'Nothing on any wishlist yet.' : 'Your wishlist is empty.'}
+          {mode === 'global' ? 'Nothing on any wishlist yet. Be the first to add a record you are hunting.' : 'Your wishlist is empty. Add the pressings you are hunting. They power price alerts and show sellers what is in demand.'}
         </p>
       )}
 

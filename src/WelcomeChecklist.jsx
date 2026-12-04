@@ -16,6 +16,7 @@ const DISMISS_KEY_PREFIX = 'vinylVenue.onboardingDismissed.'
 // smaller cost than a schema migration for it.
 function WelcomeChecklist({ userId, albumCount, activeListingsCount }) {
   const [followingCount, setFollowingCount] = useState(null)
+  const [wantedCount, setWantedCount] = useState(null)
   const [dismissed, setDismissed] = useState(true)
 
   useEffect(() => {
@@ -39,7 +40,17 @@ function WelcomeChecklist({ userId, albumCount, activeListingsCount }) {
       setFollowingCount(count || 0)
     }
 
+    async function loadWantedCount() {
+      const { count } = await supabase
+        .from('wishlist_items')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', userId)
+
+      setWantedCount(count || 0)
+    }
+
     loadFollowingCount()
+    loadWantedCount()
   }, [userId])
 
   function dismiss() {
@@ -56,6 +67,11 @@ function WelcomeChecklist({ userId, albumCount, activeListingsCount }) {
       done: albumCount > 0,
       label: 'Add your first record',
       detail: 'Use + Add album, or scan a whole shelf section at once with Scan Crate.'
+    },
+    {
+      done: wantedCount != null && wantedCount > 0,
+      label: 'Add a record to your Most Wanted',
+      detail: 'Pick a pressing you are hunting. It powers price alerts and shows sellers what is in demand.'
     },
     {
       done: followingCount != null && followingCount > 0,
@@ -78,10 +94,14 @@ function WelcomeChecklist({ userId, albumCount, activeListingsCount }) {
   // dismiss, so a returning active user never has to think about it
   // again.
   useEffect(() => {
-    if (allDone && followingCount != null) dismiss()
-  }, [allDone, followingCount])
+    if (allDone && followingCount != null && wantedCount != null) dismiss()
+  }, [allDone, followingCount, wantedCount])
 
-  if (dismissed || followingCount === null) return null
+  // A dismissal is per-browser and only meant for people who have settled in.
+  // An empty shelf always gets the guide back, so nobody lands on a blank
+  // profile with nothing telling them what to do.
+  const showAnyway = albumCount === 0
+  if ((dismissed && !showAnyway) || followingCount === null || wantedCount === null) return null
 
   return (
     <div className="bg-surface border border-border rounded-lg p-5 mb-6 font-sans relative">
@@ -95,7 +115,7 @@ function WelcomeChecklist({ userId, albumCount, activeListingsCount }) {
 
       <p className="font-serif italic text-lg text-text mb-0.5">Welcome to Vinyl Venue</p>
       <p className="text-xs text-text-muted mb-4">
-        {completedCount} of {steps.length} done — a few things to get the most out of it:
+        {completedCount} of {steps.length} done. Four quick steps to get the most out of it:
       </p>
 
       <div className="flex flex-col gap-2.5">
