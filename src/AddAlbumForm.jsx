@@ -553,9 +553,16 @@ function AddAlbumForm({
         >
           {discogsSearching ? 'Searching...' : 'Find on Discogs'}
         </button>
+        {/* Two inputs on purpose: with capture="environment" a phone opens the
+            camera and never offers the photo library. The library option has
+            no capture attribute, so the phone shows its normal picker. */}
         <label className={`bg-transparent border border-border text-text-muted px-3 py-2 rounded font-sans text-sm cursor-pointer hover:border-accent hover:text-accent ${scanning ? 'opacity-60 pointer-events-none' : ''}`}>
-          {scanning ? 'Reading barcode...' : 'Scan barcode from photo'}
+          {scanning ? 'Reading barcode...' : 'Scan barcode (camera)'}
           <input type="file" accept="image/*" capture="environment" onChange={handleBarcodePhoto} className="hidden" />
+        </label>
+        <label className={`bg-transparent border border-border text-text-muted px-3 py-2 rounded font-sans text-sm cursor-pointer hover:border-accent hover:text-accent ${scanning ? 'opacity-60 pointer-events-none' : ''}`}>
+          Upload barcode photo
+          <input type="file" accept="image/*" onChange={handleBarcodePhoto} className="hidden" aria-label="Upload a photo of a barcode from your photo library" />
         </label>
       </div>
 

@@ -26,26 +26,44 @@ function RecordCard({ title, artist, year, genre, imageUrl, isInCollection, list
         alt={title}
         className="w-full h-full object-cover rounded"
       />
-      <p className="absolute top-2 left-2 m-0 text-sm bg-black/50 px-2 py-0.5 rounded text-text">
-        {title}
-      </p>
-      <p className="text-xs text-text-muted font-sans mt-1 absolute bottom-2 left-2">
-        {artist}{year ? ` · ${year}` : ''}{genre ? ` · ${genre}` : ''}
-        {listing && listing.listingType !== 'trade' && listing.price != null && (
-          <span className="text-accent font-bold"> · ${Number(listing.price).toFixed(2)}</span>
+      {/* Caption bar: the title gets the full width of the cover and can
+          wrap to two lines instead of being clipped in a small pill, and
+          the dark gradient keeps it readable over any cover art. The
+          status badge moved to the top-left so it never competes with
+          the title (and the edit/delete buttons own the top-right). */}
+      <div
+        className="absolute inset-x-0 bottom-0 rounded-b px-2.5 pb-2 pt-10 pointer-events-none"
+        style={{ background: 'linear-gradient(to top, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.6) 55%, rgba(0,0,0,0) 100%)' }}
+      >
+        <p
+          className="m-0 font-serif font-semibold text-white text-[15px] leading-snug line-clamp-2"
+          style={{ textShadow: '0 1px 3px rgba(0,0,0,0.7)' }}
+        >
+          {title}
+        </p>
+        <p className="m-0 mt-0.5 font-sans text-xs text-white/85 truncate">
+          {artist}
+        </p>
+        {(year || genre || (listing && listing.listingType !== 'trade' && listing.price != null)) && (
+          <p className="m-0 mt-0.5 font-sans text-[11px] text-white/60 truncate">
+            {[year, genre].filter(Boolean).join(' · ')}
+            {listing && listing.listingType !== 'trade' && listing.price != null && (
+              <span className="text-white font-bold">{year || genre ? ' · ' : ''}${Number(listing.price).toFixed(2)}</span>
+            )}
+          </p>
         )}
-      </p>
+      </div>
       {/* Wishlist and listing status are mutually exclusive — a
           wishlist item isn't something you own yet, so it can't also
           be something you're selling or trading — which is why they
           safely share this one badge slot instead of needing two. */}
       {isInCollection === false ? (
-        <span className="absolute bottom-2 right-2 text-xs text-accent bg-black/60 px-2 py-0.5 rounded">
+        <span className="absolute top-2 left-2 text-xs font-semibold text-white bg-black/70 px-2 py-0.5 rounded">
           Wishlist
         </span>
       ) : listing ? (
         <span
-          className="absolute bottom-2 right-2 text-xs font-bold text-white px-2 py-0.5 rounded"
+          className="absolute top-2 left-2 text-xs font-bold text-white px-2 py-0.5 rounded shadow"
           style={{ background: LISTING_BADGES[listing.listingType]?.color || '#1c1a15' }}
         >
           {LISTING_BADGES[listing.listingType]?.label || 'Listed'}
@@ -55,13 +73,13 @@ function RecordCard({ title, artist, year, genre, imageUrl, isInCollection, list
       <div className="absolute top-2 right-2 flex gap-1.5">
         <button
           onClick={onEdit}
-          className="w-6 h-6 rounded-full border-0 bg-black/60 text-text-muted text-sm leading-none cursor-pointer hover:bg-accent hover:text-bg"
+          className="w-6 h-6 rounded-full border-0 bg-black/70 text-white text-sm leading-none cursor-pointer hover:bg-accent hover:text-bg"
         >
           ✎
         </button>
         <button
           onClick={handleDeleteClick}
-          className="w-6 h-6 rounded-full border-0 bg-black/60 text-text-muted text-base leading-none cursor-pointer hover:bg-accent hover:text-bg"
+          className="w-6 h-6 rounded-full border-0 bg-black/70 text-white text-base leading-none cursor-pointer hover:bg-accent hover:text-bg"
         >
           ×
         </button>
