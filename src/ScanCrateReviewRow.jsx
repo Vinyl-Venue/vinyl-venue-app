@@ -26,7 +26,14 @@ function ScanCrateReviewRow({ item, isDuplicate, onFieldChange, onToggleInclude,
   const others = candidates.filter((c) => !c.spineMatch)
   const foldOthers = spineMatches.length > 0 && others.length > 0 && !showOthers
   const visibleCandidates = foldOthers ? spineMatches : candidates
-  const spineClue = [item.label, item.catalogNumber].filter(Boolean).join(' · ')
+  const spineClues = [
+    ['Label', item.label],
+    ['Catalog #', item.catalogNumber],
+    ['Edition', item.edition],
+    ['Country', item.country],
+    ['Year', item.year],
+    ['Also', item.extraText]
+  ].filter(([, v]) => v)
 
   return (
     <div className="bg-surface border border-border rounded p-3 font-sans">
@@ -77,11 +84,17 @@ function ScanCrateReviewRow({ item, isDuplicate, onFieldChange, onToggleInclude,
             </p>
           )}
 
-          {spineClue && (
-            <p className="text-[11px] text-text-muted mb-1.5">
-              <span className="text-text-faint">Read from the spine: </span>
-              <span className="font-mono text-text">{spineClue}</span>
-            </p>
+          {spineClues.length > 0 && (
+            <div className="mb-1.5">
+              <p className="m-0 mb-0.5 text-[10px] uppercase tracking-wider text-text-faint">Read from the spine</p>
+              <div className="flex flex-wrap gap-1">
+                {spineClues.map(([name, value]) => (
+                  <span key={name} className="text-[11px] border border-border rounded px-1.5 py-0.5 bg-bg text-text">
+                    <span className="text-text-faint">{name}: </span>{value}
+                  </span>
+                ))}
+              </div>
+            </div>
           )}
 
           {item.discogsStatus === 'searching' && (
@@ -150,9 +163,9 @@ function ScanCrateReviewRow({ item, isDuplicate, onFieldChange, onToggleInclude,
                           <p className="m-0 text-[11px] text-text-faint truncate">
                             {[candidate.year, candidate.country, candidate.format].filter(Boolean).join(' · ')}
                           </p>
-                          {candidate.spineMatch && (
-                            <span className="inline-block mt-0.5 text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-accent text-bg">
-                              {candidate.spineMatch === 'catalog' ? 'Catalog number matches spine' : 'Label matches spine'}
+                          {candidate.spineReasons?.length > 0 && (
+                            <span className={`inline-block mt-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded ${candidate.spineMatch ? 'bg-accent text-bg' : 'bg-border text-text-muted'}`}>
+                              Matches spine: {candidate.spineReasons.join(', ')}
                             </span>
                           )}
                         </div>

@@ -5,7 +5,7 @@ import { discogsSearch, discogsFetchRelease, fuzzyMatchKey } from './utils'
 import SidePanel from './SidePanel'
 import ScanCrateReviewRow from './ScanCrateReviewRow'
 import ScanCrateDetailRow from './ScanCrateDetailRow'
-import { rankCandidates, searchPlan, looksRelated } from './scanPressingMatch'
+import { rankCandidates, searchPlan, looksRelated, hintsOf } from './scanPressingMatch'
 
 // Crate Scan — capture, identify, and review/confirm.
 //
@@ -224,6 +224,10 @@ function ScanCrateModal({ onClose, onImport, existingAlbums = [] }) {
       // for the exact one instead of every pressing of the title.
       label: item.label || '',
       catalogNumber: item.catalogNumber || '',
+      edition: item.edition || '',
+      country: item.country || '',
+      year: item.year ? String(item.year) : '',
+      extraText: item.extraText || '',
       matchedBy: null,
       discogsStatus: 'searching',
       candidates: [],
@@ -234,7 +238,7 @@ function ScanCrateModal({ onClose, onImport, existingAlbums = [] }) {
     persistReviewItems(initial)
 
     for (const item of initial) {
-      await searchDiscogsFor(item.key, item.title, item.artist, { label: item.label, catalogNumber: item.catalogNumber })
+      await searchDiscogsFor(item.key, item.title, item.artist, hintsOf(item))
       // A brief pause between each item — Discogs throttles bursts of
       // rapid requests, and a 25+ record scan can otherwise fire 40-50+
       // calls in a few seconds, causing later items to fail and get
@@ -341,7 +345,7 @@ function ScanCrateModal({ onClose, onImport, existingAlbums = [] }) {
 
   function handleRetrySearch(key) {
     const item = reviewItems.find((it) => it.key === key)
-    if (item) searchDiscogsFor(key, item.title, item.artist, { label: item.label, catalogNumber: item.catalogNumber })
+    if (item) searchDiscogsFor(key, item.title, item.artist, hintsOf(item))
   }
 
   // Re-opens the list of possible pressings for a record that was matched automatically.
