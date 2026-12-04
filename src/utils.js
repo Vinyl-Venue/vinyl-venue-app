@@ -204,7 +204,6 @@ export async function attachRarity(albums) {
     .from('rarity_scores')
     .select('*')
     .in('composite_key', keys)
-    .lte('rank', 250)
 
   if (error) {
     console.error('Error fetching rarity scores:', error.message)

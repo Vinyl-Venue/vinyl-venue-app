@@ -212,6 +212,13 @@ function ProfilePage() {
     setAlbums(await attachListingStatus(albumsWithRarity, userId))
   }
 
+  // Album saves now trigger a rarity recompute in the database, so re-read the
+  // ranks after any add / edit / delete instead of waiting for a page reload.
+  async function refreshRarity(list) {
+    const cleared = list.map(({ rarityRank, rarityBreakdown, ...rest }) => rest)
+    setAlbums(await attachRarity(cleared))
+  }
+
   async function loadComparison() {
     setComparisonLoading(true)
     setComparison(await loadShelfComparison(user.id, userId))
@@ -238,7 +245,9 @@ function ProfilePage() {
       return { ok: false, error: error.message }
     }
 
-    setAlbums([rowToAlbum(data[0]), ...albums])
+    const withNew = [rowToAlbum(data[0]), ...albums]
+    setAlbums(withNew)
+    refreshRarity(withNew)
     // History is optional; a failure here must not undo or hide the saved album.
     if (hasAcquisition(acquisition)) {
       const { error: evError } = await supabase.from('album_events').insert({ ...acquisitionToEvent(acquisition), copy_id: data[0].copy_id, album_id: data[0].id, user_id: user.id })
@@ -273,8 +282,10 @@ function ProfilePage() {
     }
 
     const updatedRow = rowToAlbum(data[0])
-    setAlbums(albums.map((album) => (album.id === updatedRow.id ? updatedRow : album)))
+    const withUpdate = albums.map((album) => (album.id === updatedRow.id ? { ...album, ...updatedRow } : album))
+    setAlbums(withUpdate)
     setEditingAlbum(null)
+    refreshRarity(withUpdate)
   }
 
   async function handleDeleteAlbum(idToDelete) {
@@ -285,7 +296,9 @@ function ProfilePage() {
       return
     }
 
-    setAlbums(albums.filter((album) => album.id !== idToDelete))
+    const remaining = albums.filter((album) => album.id !== idToDelete)
+    setAlbums(remaining)
+    refreshRarity(remaining)
   }
 
   async function handleImportAlbums(albumsToImport) {
@@ -431,11 +444,19 @@ function ProfilePage() {
   const existingPressingCountries = [...new Set(realAlbums.map((a) => a.pressingCountry).filter(Boolean))]
 
   // The 15 rarest albums lead the shelf; everything else sits below them and
-  // is what search / sort / genre act on.
-  const topRarest = realAlbums
+  // is what search / sort / genre act on. Scored albums come first by rank;
+  // if fewer than 15 are scored, the open slots fill with unscored albums
+  // (newest first) so a small collection isn't split across two sections.
+  const SHELF_TOP_N = 15
+  const scoredTop = realAlbums
     .filter((a) => a.rarityRank)
     .sort((a, b) => a.rarityRank - b.rarityRank)
-    .slice(0, 15)
+    .slice(0, SHELF_TOP_N)
+  const unscoredFill = realAlbums
+    .filter((a) => !a.rarityRank)
+    .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+    .slice(0, SHELF_TOP_N - scoredTop.length)
+  const topRarest = [...scoredTop, ...unscoredFill]
   const topRarestIds = new Set(topRarest.map((a) => a.id))
   const restOfShelf = realAlbums.filter((a) => !topRarestIds.has(a.id))
 
@@ -559,7 +580,7 @@ function ProfilePage() {
               <h2 className={sectionHeading}>{isOwnProfile ? 'Your shelf' : `${name}'s shelf`}</h2>
               <div className="text-[13px] leading-snug text-text-muted">
                 {topRarest.length > 0
-                  ? `15 rarest albums in ${isOwnProfile ? 'your' : `${name}'s`} collection`
+                  ? `${topRarest.length === SHELF_TOP_N ? '15 rarest albums' : `The rarest ${topRarest.length === 1 ? 'album' : `${topRarest.length} albums`}`} in ${isOwnProfile ? 'your' : `${name}'s`} collection`
                   : 'The 15 rarest albums appear here'}
               </div>
             </div>
@@ -573,7 +594,11 @@ function ProfilePage() {
                     className={`relative aspect-square bg-border bg-cover bg-center p-0 cursor-pointer ${i === 0 ? 'border-2 border-accent' : 'border border-border'}`}
                     style={{ backgroundImage: a.imageUrl ? `url(${a.imageUrl})` : undefined }}
                   >
-                    <span className="absolute top-1.5 left-1.5 bg-accent text-bg font-mono text-[10px] px-1.5 py-0.5">#{i + 1}</span>
+                    {a.rarityRank ? (
+                      <span className="absolute top-1.5 left-1.5 bg-accent text-bg font-mono text-[10px] px-1.5 py-0.5">#{i + 1}</span>
+                    ) : (
+                      <span title="Rarity score pending" className="absolute top-1.5 left-1.5 bg-text-muted text-bg font-mono text-[10px] px-1.5 py-0.5">New</span>
+                    )}
                   </button>
                 ))}
               </div>
