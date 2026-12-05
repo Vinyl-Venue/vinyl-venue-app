@@ -74,7 +74,8 @@ function PressingStack({ items, renderCard }) {
   )
 }
 
-function ShelfAlbumGrid({ albums, isOwnProfile, onDelete, onEdit, onSelect }) {
+// stackPressings=false lists every pressing as its own tile (used when the shelf is grouped by pressing year).
+function ShelfAlbumGrid({ albums, isOwnProfile, onDelete, onEdit, onSelect, stackPressings = true }) {
   function card(album, i) {
     return (
       <RecordCard
@@ -99,7 +100,8 @@ function ShelfAlbumGrid({ albums, isOwnProfile, onDelete, onEdit, onSelect }) {
 
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-5">
-      {groupAlbums(albums).map((group) =>
+      {!stackPressings && albums.map((a, i) => card(a, i))}
+      {stackPressings && groupAlbums(albums).map((group) =>
         group.items.length === 1
           ? card(group.items[0], 0)
           : <PressingStack key={group.key} items={group.items} renderCard={card} />

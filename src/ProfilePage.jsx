@@ -498,7 +498,10 @@ function ProfilePage() {
   }
   const shelfPressingYears = [...new Set(realAlbums.map((a) => Number(a.pressingYear)).filter(Boolean))].sort((a, b) => a - b)
   const hasUnconfirmedYear = realAlbums.some((a) => !a.pressingYear)
-  const visibleRest = restOfShelf
+  // Sorting by pressing year groups the whole shelf under year headings, so it starts from
+  // every album (the rarest-15 strip is only a highlight, not a separate shelf).
+  const groupByYear = shelfSort === 'pressingOld' || shelfSort === 'pressingNew'
+  const visibleRest = (groupByYear ? realAlbums : restOfShelf)
     .filter((a) => !genreFilter || a.genre === genreFilter)
     .filter((a) => !pressingYearFilter || (pressingYearFilter === 'unknown' ? !a.pressingYear : String(a.pressingYear) === pressingYearFilter))
     .filter((a) => {
@@ -507,6 +510,24 @@ function ProfilePage() {
       return haystack.includes(normalizedSearch)
     })
     .sort(sorters[shelfSort] || sorters.recent)
+
+  // [{ key, label, albums }] oldest or newest first, albums with no pressing year last.
+  const yearGroups = []
+  if (groupByYear) {
+    const byYear = new Map()
+    visibleRest.forEach((a) => {
+      const k = a.pressingYear ? String(Number(a.pressingYear)) : 'unknown'
+      if (!byYear.has(k)) byYear.set(k, [])
+      byYear.get(k).push(a)
+    })
+    const keys = [...byYear.keys()].filter((k) => k !== 'unknown').sort((x, y) => (shelfSort === 'pressingNew' ? y - x : x - y))
+    if (byYear.has('unknown')) keys.push('unknown')
+    keys.forEach((k) => yearGroups.push({
+      key: k,
+      label: k === 'unknown' ? 'Year not confirmed' : k,
+      albums: byYear.get(k).sort((a, b) => (a.artist || '').localeCompare(b.artist || '') || (a.title || '').localeCompare(b.title || ''))
+    }))
+  }
 
   const name = displayNameFor(profile)
   const hasListings = realAlbums.some((a) => a.listing)
@@ -697,6 +718,31 @@ function ProfilePage() {
             <p className="text-text-muted font-sans text-sm m-0">
               {restOfShelf.length === 0 ? 'Every album here is in the rarest 15.' : 'No albums match.'}
             </p>
+          ) : groupByYear ? (
+            <div className="flex flex-col gap-8">
+              {yearGroups.map((g) => (
+                <section key={g.key} className="flex flex-col gap-3">
+                  <h3 className="m-0 flex items-baseline gap-2 border-b border-border pb-1 font-serif text-xl text-text">
+                    {g.label}
+                    <span className="font-sans text-xs font-normal text-text-muted">{g.albums.length} {g.albums.length === 1 ? 'album' : 'albums'}</span>
+                  </h3>
+                  {shelfView === 'wall' ? (
+                    <ShelfWallView albums={g.albums} onSelectAlbum={setSelectedAlbum} isOwnProfile={isOwnProfile} />
+                  ) : shelfView === 'crates' ? (
+                    <ShelfCrateGridView albums={g.albums} onSelectAlbum={setSelectedAlbum} />
+                  ) : (
+                    <ShelfAlbumGrid
+                      albums={g.albums}
+                      stackPressings={false}
+                      isOwnProfile={isOwnProfile}
+                      onDelete={handleDeleteAlbum}
+                      onEdit={startEditAlbum}
+                      onSelect={setSelectedAlbum}
+                    />
+                  )}
+                </section>
+              ))}
+            </div>
           ) : shelfView === 'wall' ? (
             <ShelfWallView albums={visibleRest} onSelectAlbum={setSelectedAlbum} isOwnProfile={isOwnProfile} />
           ) : shelfView === 'crates' ? (

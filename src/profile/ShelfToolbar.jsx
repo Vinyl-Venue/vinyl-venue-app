@@ -8,8 +8,8 @@ export const SORT_OPTIONS = [
   { value: 'title', label: 'Title A–Z' },
   { value: 'artist', label: 'Artist A–Z' },
   { value: 'year', label: 'Year (oldest)' },
-  { value: 'pressingOld', label: 'Pressing year (oldest)' },
-  { value: 'pressingNew', label: 'Pressing year (newest)' }
+  { value: 'pressingOld', label: 'Group by pressing year (oldest)' },
+  { value: 'pressingNew', label: 'Group by pressing year (newest)' }
 ]
 
 // Search, sort, genre filter and Crates / Grid / Wall toggle for the
