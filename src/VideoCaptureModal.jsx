@@ -12,7 +12,9 @@ export const SHOT_TYPES = [
   'Back cover',
   'Spine',
   'Corners and edges',
-  'Inside sleeve',
+  'Gatefold, inside spread',
+  'Inner sleeve',
+  'Inserts and extras',
   'Disc, side A',
   'Disc, side B',
   'Label, side A',
@@ -32,19 +34,14 @@ const CHECKLIST = [
   'Any flaw you want the buyer to see, up close'
 ]
 
+// Extra steps shown only when the seller says the album is a gatefold.
+const GATEFOLD_STEP = 'Open the gatefold flat and film the whole inside spread, including the seams and corners'
+const EXTRAS_STEP = 'Any inner sleeve, poster, booklet or obi strip that comes with it'
+
 const MAX_FRAMES_SAMPLED = 150
 const MAX_CANDIDATES = 24
 const MIN_GAP_SECONDS = 0.6
 const STILL_MAX_EDGE = 1400
-
-function seekTo(video, time) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('seek timeout')), 5000)
-    video.onseeked = () => { clearTimeout(timer); resolve() }
-    video.onerror = () => { clearTimeout(timer); reject(new Error('video error')) }
-    video.currentTime = time
-  })
-}
 
 // Variance of a Laplacian over a small greyscale copy: high = sharp, low = blurry.
 function sharpness(ctx, w, h) {
@@ -71,26 +68,45 @@ function canvasToBlob(canvas, quality = 0.88) {
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
 }
 
-// Samples the video, scores every frame for sharpness, and returns the best spread-out
-// frames in the order they were filmed.
-async function extractCandidates(file, onProgress) {
+// Plays the video muted at double speed and takes a frame every few tenths of a second,
+// scoring each for sharpness. Playing is far more reliable on phones than asking a big 4K
+// video to jump to hundreds of exact times. Returns the best spread-out frames in the order
+// they were filmed.
+async function extractCandidates(file, onProgress, signal) {
   const url = URL.createObjectURL(file)
   const video = document.createElement('video')
   video.muted = true
+  video.defaultMuted = true
   video.playsInline = true
+  video.setAttribute('playsinline', '')
+  video.setAttribute('muted', '')
   video.preload = 'auto'
+  // Some phone browsers will not decode a video that is not on the page.
+  video.style.cssText = 'position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0;pointer-events:none'
+  document.body.appendChild(video)
   video.src = url
 
   try {
     await new Promise((resolve, reject) => {
-      video.onloadeddata = resolve
-      video.onerror = () => reject(new Error('unreadable'))
+      const timer = setTimeout(() => reject(new Error('unreadable')), 20000)
+      video.onloadedmetadata = () => { clearTimeout(timer); resolve() }
+      video.onerror = () => { clearTimeout(timer); reject(new Error('unreadable')) }
+      video.load()
     })
     const duration = video.duration
-    if (!isFinite(duration) || duration <= 0 || !video.videoWidth) throw new Error('unreadable')
+    if (!isFinite(duration) || duration <= 0) throw new Error('unreadable')
 
-    const count = Math.min(MAX_FRAMES_SAMPLED, Math.max(8, Math.floor(duration / 0.2)))
-    const step = duration / count
+    const step = Math.max(0.25, duration / MAX_FRAMES_SAMPLED)
+    // Wait until the first real frame exists, so its size is known.
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('unreadable')), 20000)
+      video.onplaying = () => { clearTimeout(timer); resolve() }
+      video.onerror = () => { clearTimeout(timer); reject(new Error('unreadable')) }
+      video.playbackRate = 2
+      const p = video.play()
+      if (p && p.catch) p.catch(() => { clearTimeout(timer); reject(new Error('unreadable')) })
+    })
+    if (!video.videoWidth) throw new Error('unreadable')
 
     const scale = Math.min(1, STILL_MAX_EDGE / Math.max(video.videoWidth, video.videoHeight))
     const sw = Math.round(video.videoWidth * scale)
@@ -107,28 +123,64 @@ async function extractCandidates(file, onProgress) {
     small.height = th
     const smallCtx = small.getContext('2d', { willReadFrequently: true })
 
-    const scored = []
-    for (let i = 0; i < count; i++) {
-      const t = Math.min(duration - 0.05, i * step + step / 2)
-      try {
-        await seekTo(video, t)
-      } catch {
-        continue
-      }
-      smallCtx.drawImage(video, 0, 0, tw, th)
-      scored.push({ time: t, score: sharpness(smallCtx, tw, th) })
-      onProgress(Math.round(((i + 1) / count) * 100))
-    }
-    if (scored.length === 0) throw new Error('unreadable')
+    const samples = []
+    const pending = []
+    let nextAt = 0
+    let lastProgressAt = Date.now()
 
-    // Best frames first, skipping any that sit too close in time to one already chosen.
+    function take(mediaTime) {
+      if (mediaTime < nextAt) return
+      nextAt = mediaTime + step
+      lastProgressAt = Date.now()
+      smallCtx.drawImage(video, 0, 0, tw, th)
+      const score = sharpness(smallCtx, tw, th)
+      stillCtx.drawImage(video, 0, 0, sw, sh)
+      // Encoded now, while this frame is on screen, so no second pass over the video is needed.
+      pending.push(canvasToBlob(still).then((blob) => {
+        if (blob) samples.push({ time: mediaTime, score, blob })
+      }))
+      onProgress(Math.min(99, Math.round((mediaTime / duration) * 100)))
+    }
+
+    await new Promise((resolve, reject) => {
+      let done = false
+      const finish = () => { if (!done) { done = true; clearInterval(watchdog); resolve() } }
+      const fail = (err) => { if (!done) { done = true; clearInterval(watchdog); reject(err) } }
+      video.onended = finish
+      video.onerror = () => fail(new Error('unreadable'))
+      // Gives up if the video stops delivering frames for 20 seconds.
+      const watchdog = setInterval(() => {
+        if (signal && signal.cancelled) return fail(new Error('cancelled'))
+        if (Date.now() - lastProgressAt > 20000) return fail(new Error('unreadable'))
+        if (video.ended) finish()
+      }, 500)
+      if (typeof video.requestVideoFrameCallback === 'function') {
+        const onFrame = (_now, meta) => {
+          if (done) return
+          take(meta.mediaTime)
+          video.requestVideoFrameCallback(onFrame)
+        }
+        video.requestVideoFrameCallback(onFrame)
+      } else {
+        const tick = setInterval(() => {
+          if (done) { clearInterval(tick); return }
+          take(video.currentTime)
+        }, 120)
+      }
+    })
+
+    await Promise.all(pending)
+    if (samples.length === 0) throw new Error('unreadable')
+    samples.sort((a, b) => a.time - b.time)
+
     // Frames far blurrier than the typical frame in this video (camera moving, refocusing) are
     // dropped, unless that would leave almost nothing to choose from.
-    const byScore = [...scored].sort((a, b) => b.score - a.score)
+    const byScore = [...samples].sort((a, b) => b.score - a.score)
     const median = byScore[Math.floor(byScore.length / 2)].score
     const sharpEnough = byScore.filter((f) => f.score >= median * 0.25)
     const pool = sharpEnough.length >= 4 ? sharpEnough : byScore
 
+    // Best frames first, skipping any that sit too close in time to one already chosen.
     const chosen = []
     for (const f of pool) {
       if (chosen.length >= MAX_CANDIDATES) break
@@ -136,15 +188,13 @@ async function extractCandidates(file, onProgress) {
     }
     chosen.sort((a, b) => a.time - b.time)
 
-    const out = []
-    for (const f of chosen) {
-      await seekTo(video, f.time)
-      stillCtx.drawImage(video, 0, 0, sw, sh)
-      const blob = await canvasToBlob(still)
-      if (blob) out.push({ id: crypto.randomUUID(), time: f.time, score: f.score, blob, previewUrl: URL.createObjectURL(blob) })
-    }
-    return out
+    onProgress(100)
+    return chosen.map((f) => ({ id: crypto.randomUUID(), time: f.time, score: f.score, blob: f.blob, previewUrl: URL.createObjectURL(f.blob) }))
   } finally {
+    video.pause()
+    video.removeAttribute('src')
+    video.load()
+    video.remove()
     URL.revokeObjectURL(url)
   }
 }
@@ -154,10 +204,12 @@ function VideoCaptureModal({ listingId, existingCount = 0, onClose, onSaved }) {
   const [stage, setStage] = useState('intro') // intro | working | pick | saving
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState('')
+  const [gatefold, setGatefold] = useState(false)
   const [frames, setFrames] = useState([])
   const [keep, setKeep] = useState({}) // id -> shot type label
   const framesRef = useRef([])
   const overlayRef = useRef(null)
+  const cancelRef = useRef({ cancelled: false })
 
   // The listing panel closes itself on any mousedown outside it. This window is drawn on the
   // page body (outside the panel), so stop those clicks from reaching the panel's listener.
@@ -175,6 +227,7 @@ function VideoCaptureModal({ listingId, existingCount = 0, onClose, onSaved }) {
 
   // Free the preview images when the window closes.
   useEffect(() => () => {
+    cancelRef.current.cancelled = true
     framesRef.current.forEach((f) => URL.revokeObjectURL(f.previewUrl))
   }, [])
 
@@ -186,13 +239,15 @@ function VideoCaptureModal({ listingId, existingCount = 0, onClose, onSaved }) {
     setProgress(0)
     setStage('working')
     try {
-      const found = await extractCandidates(file, setProgress)
+      cancelRef.current = { cancelled: false }
+      const found = await extractCandidates(file, setProgress, cancelRef.current)
       setFrames(found)
       // Pre-select nothing: the seller decides what the buyer sees.
       setKeep({})
       setStage('pick')
-    } catch {
+    } catch (err) {
       setStage('intro')
+      if (err && err.message === 'cancelled') return
       setError("This browser couldn't read that video. If it came from an iPhone, try filming with Settings > Camera > Formats > Most Compatible, or open this page on your phone and film from here.")
     }
   }
@@ -279,8 +334,22 @@ function VideoCaptureModal({ listingId, existingCount = 0, onClose, onSaved }) {
           {stage === 'intro' && (
             <div>
               <p className="text-sm text-text mb-2 mt-0">Film these in one go, about 20 to 40 seconds. Move slowly and hold each one still for a second:</p>
+              <div className="flex gap-2 mb-3" role="radiogroup" aria-label="Cover type">
+                {[[false, 'Standard cover'], [true, 'Gatefold']].map(([val, label]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    role="radio"
+                    aria-checked={gatefold === val}
+                    onClick={() => setGatefold(val)}
+                    className={`${btn} ${gatefold === val ? 'bg-text text-bg border-text' : 'bg-transparent text-text border-border'}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               <ol className="text-sm text-text-muted pl-5 mt-0 mb-4 leading-relaxed">
-                {CHECKLIST.map((c) => <li key={c}>{c}</li>)}
+                {[...CHECKLIST.slice(0, 2), ...(gatefold ? [GATEFOLD_STEP] : []), ...CHECKLIST.slice(2), EXTRAS_STEP].map((c) => <li key={c}>{c}</li>)}
               </ol>
               <p className="text-xs text-text-muted mt-0 mb-4">
                 Tip: use one light from the side, and keep your phone steady. Nothing is uploaded until you choose which photos to keep.
@@ -295,9 +364,10 @@ function VideoCaptureModal({ listingId, existingCount = 0, onClose, onSaved }) {
 
           {stage === 'working' && (
             <div className="py-8 text-center">
-              <p className="text-sm text-text m-0">Finding the sharpest frames… {progress}%</p>
+              <p className="text-sm text-text m-0">{progress === 0 ? 'Opening your video…' : `Finding the sharpest frames… ${progress}%`}</p>
               <div className="mt-3 h-1.5 bg-border rounded overflow-hidden"><div className="h-full bg-accent" style={{ width: `${progress}%` }} /></div>
-              <p className="text-xs text-text-muted mt-3 mb-0">Keep this tab open. This can take a minute for a long video.</p>
+              <p className="text-xs text-text-muted mt-3 mb-3">Keep this tab open and your screen on. It plays through your video once, so it takes about half the video's length.</p>
+              <button type="button" onClick={() => { cancelRef.current.cancelled = true }} className={`${btn} bg-transparent text-text border-border`}>Cancel</button>
             </div>
           )}
 
