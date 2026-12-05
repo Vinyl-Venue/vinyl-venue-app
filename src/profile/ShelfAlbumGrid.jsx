@@ -19,8 +19,8 @@ function groupAlbums(albums) {
 }
 
 // The pressing switcher sits in its own bar under the cover so it never covers the art.
-const bar = 'flex items-center justify-between gap-1 mt-1.5 bg-surface border border-border rounded px-1 py-0.5'
-const arrow = 'w-8 h-8 flex-shrink-0 rounded border-0 bg-transparent text-text text-xl leading-none cursor-pointer hover:bg-bg hover:text-accent flex items-center justify-center'
+const bar = 'flex items-center justify-between gap-0.5 mt-1.5 bg-surface border border-border rounded px-0.5 py-0.5'
+const arrow = 'w-6 h-7 flex-shrink-0 rounded border-0 bg-transparent text-text text-lg leading-none cursor-pointer hover:bg-bg hover:text-accent flex items-center justify-center'
 
 // One stacked tile: the other pressings' covers peek out behind the front
 // card toward the top-right, fading with depth, like the Crates view.
@@ -65,7 +65,7 @@ function PressingStack({ items, renderCard }) {
       <div className={bar} style={{ marginRight: pad }}>
         <button type="button" aria-label="Previous pressing" className={arrow} onClick={(e) => flip(-1, e)}>&lsaquo;</button>
         <div className="min-w-0 flex-1 text-center font-sans leading-tight">
-          <p className="m-0 text-[11px] font-semibold text-text">Pressing {cur + 1} of {n}</p>
+          <p className="m-0 text-[11px] font-semibold text-text whitespace-nowrap">Pressing {cur + 1} of {n}</p>
           {detail && <p className="m-0 text-[10px] text-text-muted truncate">{detail}</p>}
         </div>
         <button type="button" aria-label="Next pressing" className={arrow} onClick={(e) => flip(1, e)}>&rsaquo;</button>
