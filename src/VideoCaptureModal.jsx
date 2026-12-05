@@ -69,134 +69,213 @@ function canvasToBlob(canvas, quality = 0.88) {
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
 }
 
-// Plays the video muted at double speed and takes a frame every few tenths of a second,
-// scoring each for sharpness. Playing is far more reliable on phones than asking a big 4K
-// video to jump to hundreds of exact times. Returns the best spread-out frames in the order
-// they were filmed.
-async function extractCandidates(file, onProgress, signal) {
+// Reading a video happens in the browser. Phones can be fussy about it (iPhone videos are
+// HEVC and some browsers will not play a video that is hidden), so there are two methods:
+// first play it through and grab frames as it goes, and if that does not work, jump to a
+// smaller set of exact times instead. Either way, a failure says exactly where it stopped.
+
+function fail(code) {
+  return new Error(code)
+}
+
+// Puts the video on the page (visible when a host is given: iPhones refuse to play a hidden
+// video) and waits until its size and length are known.
+async function openVideo(file, host) {
   const url = URL.createObjectURL(file)
   const video = document.createElement('video')
   video.muted = true
   video.defaultMuted = true
   video.playsInline = true
   video.setAttribute('playsinline', '')
+  video.setAttribute('webkit-playsinline', '')
   video.setAttribute('muted', '')
   video.preload = 'auto'
-  // Some phone browsers will not decode a video that is not on the page.
-  video.style.cssText = 'position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0;pointer-events:none'
-  document.body.appendChild(video)
-  video.src = url
-
-  try {
-    await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('unreadable')), 20000)
-      video.onloadedmetadata = () => { clearTimeout(timer); resolve() }
-      video.onerror = () => { clearTimeout(timer); reject(new Error('unreadable')) }
-      video.load()
-    })
-    const duration = video.duration
-    if (!isFinite(duration) || duration <= 0) throw new Error('unreadable')
-
-    const step = Math.max(0.25, duration / MAX_FRAMES_SAMPLED)
-    // Wait until the first real frame exists, so its size is known.
-    await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('unreadable')), 20000)
-      video.onplaying = () => { clearTimeout(timer); resolve() }
-      video.onerror = () => { clearTimeout(timer); reject(new Error('unreadable')) }
-      video.playbackRate = 2
-      const p = video.play()
-      if (p && p.catch) p.catch(() => { clearTimeout(timer); reject(new Error('unreadable')) })
-    })
-    if (!video.videoWidth) throw new Error('unreadable')
-
-    const scale = Math.min(1, STILL_MAX_EDGE / Math.max(video.videoWidth, video.videoHeight))
-    const sw = Math.round(video.videoWidth * scale)
-    const sh = Math.round(video.videoHeight * scale)
-    const still = document.createElement('canvas')
-    still.width = sw
-    still.height = sh
-    const stillCtx = still.getContext('2d')
-
-    const tw = 240
-    const th = Math.max(2, Math.round((video.videoHeight / video.videoWidth) * tw))
-    const small = document.createElement('canvas')
-    small.width = tw
-    small.height = th
-    const smallCtx = small.getContext('2d', { willReadFrequently: true })
-
-    const samples = []
-    const pending = []
-    let nextAt = 0
-    let lastProgressAt = Date.now()
-
-    function take(mediaTime) {
-      if (mediaTime < nextAt) return
-      nextAt = mediaTime + step
-      lastProgressAt = Date.now()
-      smallCtx.drawImage(video, 0, 0, tw, th)
-      const score = sharpness(smallCtx, tw, th)
-      stillCtx.drawImage(video, 0, 0, sw, sh)
-      // Encoded now, while this frame is on screen, so no second pass over the video is needed.
-      pending.push(canvasToBlob(still).then((blob) => {
-        if (blob) samples.push({ time: mediaTime, score, blob })
-      }))
-      onProgress(Math.min(99, Math.round((mediaTime / duration) * 100)))
-    }
-
-    await new Promise((resolve, reject) => {
-      let done = false
-      const finish = () => { if (!done) { done = true; clearInterval(watchdog); resolve() } }
-      const fail = (err) => { if (!done) { done = true; clearInterval(watchdog); reject(err) } }
-      video.onended = finish
-      video.onerror = () => fail(new Error('unreadable'))
-      // Gives up if the video stops delivering frames for 20 seconds.
-      const watchdog = setInterval(() => {
-        if (signal && signal.cancelled) return fail(new Error('cancelled'))
-        if (Date.now() - lastProgressAt > 20000) return fail(new Error('unreadable'))
-        if (video.ended) finish()
-      }, 500)
-      if (typeof video.requestVideoFrameCallback === 'function') {
-        const onFrame = (_now, meta) => {
-          if (done) return
-          take(meta.mediaTime)
-          video.requestVideoFrameCallback(onFrame)
-        }
-        video.requestVideoFrameCallback(onFrame)
-      } else {
-        const tick = setInterval(() => {
-          if (done) { clearInterval(tick); return }
-          take(video.currentTime)
-        }, 120)
-      }
-    })
-
-    await Promise.all(pending)
-    if (samples.length === 0) throw new Error('unreadable')
-    samples.sort((a, b) => a.time - b.time)
-
-    // Frames far blurrier than the typical frame in this video (camera moving, refocusing) are
-    // dropped, unless that would leave almost nothing to choose from.
-    const byScore = [...samples].sort((a, b) => b.score - a.score)
-    const median = byScore[Math.floor(byScore.length / 2)].score
-    const sharpEnough = byScore.filter((f) => f.score >= median * 0.25)
-    const pool = sharpEnough.length >= 4 ? sharpEnough : byScore
-
-    // Best frames first, skipping any that sit too close in time to one already chosen.
-    const chosen = []
-    for (const f of pool) {
-      if (chosen.length >= MAX_CANDIDATES) break
-      if (chosen.every((c) => Math.abs(c.time - f.time) >= MIN_GAP_SECONDS)) chosen.push(f)
-    }
-    chosen.sort((a, b) => a.time - b.time)
-
-    onProgress(100)
-    return chosen.map((f) => ({ id: crypto.randomUUID(), time: f.time, score: f.score, blob: f.blob, previewUrl: URL.createObjectURL(f.blob) }))
-  } finally {
-    video.pause()
+  if (host) {
+    video.style.cssText = 'width:100%;max-height:200px;border-radius:6px;background:#000;display:block'
+    host.appendChild(video)
+  } else {
+    video.style.cssText = 'position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0;pointer-events:none'
+    document.body.appendChild(video)
+  }
+  const cleanup = () => {
+    try { video.pause() } catch { /* ignore */ }
     video.removeAttribute('src')
     video.load()
     video.remove()
     URL.revokeObjectURL(url)
+  }
+  try {
+    video.src = url
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(fail('open-timeout')), 20000)
+      video.onloadedmetadata = () => { clearTimeout(timer); resolve() }
+      video.onerror = () => {
+        clearTimeout(timer)
+        reject(fail(`open-error-${video.error ? video.error.code : 0}`))
+      }
+      video.load()
+    })
+    if (!isFinite(video.duration) || video.duration <= 0 || !video.videoWidth) throw fail('no-size')
+    return { video, cleanup }
+  } catch (err) {
+    cleanup()
+    throw err
+  }
+}
+
+// Draws the current frame, scores it, and encodes it, so no second pass is needed.
+function makeSampler(video) {
+  const scale = Math.min(1, STILL_MAX_EDGE / Math.max(video.videoWidth, video.videoHeight))
+  const sw = Math.round(video.videoWidth * scale)
+  const sh = Math.round(video.videoHeight * scale)
+  const still = document.createElement('canvas')
+  still.width = sw
+  still.height = sh
+  const stillCtx = still.getContext('2d')
+  const tw = 240
+  const th = Math.max(2, Math.round((video.videoHeight / video.videoWidth) * tw))
+  const small = document.createElement('canvas')
+  small.width = tw
+  small.height = th
+  const smallCtx = small.getContext('2d', { willReadFrequently: true })
+  return (time) => {
+    smallCtx.drawImage(video, 0, 0, tw, th)
+    const score = sharpness(smallCtx, tw, th)
+    stillCtx.drawImage(video, 0, 0, sw, sh)
+    return canvasToBlob(still).then((blob) => (blob ? { time, score, blob } : null))
+  }
+}
+
+// Method 1: play it quietly at double speed and sample as it goes.
+async function captureByPlaying(video, grab, onProgress, signal) {
+  const duration = video.duration
+  const step = Math.max(0.25, duration / MAX_FRAMES_SAMPLED)
+  const pending = []
+  let nextAt = 0
+  let lastFrameAt = Date.now()
+
+  video.playbackRate = 2
+  try {
+    await video.play()
+  } catch {
+    throw fail('play-blocked')
+  }
+
+  await new Promise((resolve, reject) => {
+    let done = false
+    const end = (err) => {
+      if (done) return
+      done = true
+      clearInterval(watchdog)
+      if (err) reject(err); else resolve()
+    }
+    const take = (mediaTime) => {
+      if (mediaTime < nextAt) return
+      nextAt = mediaTime + step
+      lastFrameAt = Date.now()
+      pending.push(grab(mediaTime))
+      onProgress(Math.min(99, Math.round((mediaTime / duration) * 100)))
+    }
+    video.onended = () => end()
+    video.onerror = () => end(fail('play-error'))
+    const watchdog = setInterval(() => {
+      if (signal && signal.cancelled) return end(fail('cancelled'))
+      if (video.ended) return end()
+      if (Date.now() - lastFrameAt > 15000) end(fail('stalled'))
+    }, 500)
+    if (typeof video.requestVideoFrameCallback === 'function') {
+      const onFrame = (_now, meta) => {
+        if (done) return
+        take(meta.mediaTime)
+        video.requestVideoFrameCallback(onFrame)
+      }
+      video.requestVideoFrameCallback(onFrame)
+    } else {
+      const tick = setInterval(() => {
+        if (done) clearInterval(tick); else take(video.currentTime)
+      }, 120)
+    }
+  })
+
+  return (await Promise.all(pending)).filter(Boolean)
+}
+
+// Method 2: jump to a smaller number of exact times. Slower, but needs no playback.
+async function captureBySeeking(video, grab, onProgress, signal) {
+  const duration = video.duration
+  const count = Math.min(40, Math.max(8, Math.floor(duration / 0.5)))
+  const samples = []
+  for (let i = 0; i < count; i++) {
+    if (signal && signal.cancelled) throw fail('cancelled')
+    const time = Math.min(duration - 0.05, (i + 0.5) * (duration / count))
+    try {
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(fail('seek-timeout')), 8000)
+        video.onseeked = () => { clearTimeout(timer); resolve() }
+        video.onerror = () => { clearTimeout(timer); reject(fail('seek-error')) }
+        video.currentTime = time
+      })
+      const sample = await grab(time)
+      if (sample) samples.push(sample)
+    } catch (err) {
+      if (err.message === 'cancelled') throw err
+    }
+    onProgress(Math.round(((i + 1) / count) * 100))
+  }
+  return samples
+}
+
+function pickBest(samples) {
+  samples.sort((a, b) => a.time - b.time)
+  // Frames far blurrier than the typical frame in this video (camera moving, refocusing) are
+  // dropped, unless that would leave almost nothing to choose from.
+  const byScore = [...samples].sort((a, b) => b.score - a.score)
+  const median = byScore[Math.floor(byScore.length / 2)].score
+  const sharpEnough = byScore.filter((f) => f.score >= median * 0.25)
+  const pool = sharpEnough.length >= 4 ? sharpEnough : byScore
+
+  // Best frames first, skipping any that sit too close in time to one already chosen.
+  const chosen = []
+  for (const f of pool) {
+    if (chosen.length >= MAX_CANDIDATES) break
+    if (chosen.every((c) => Math.abs(c.time - f.time) >= MIN_GAP_SECONDS)) chosen.push(f)
+  }
+  chosen.sort((a, b) => a.time - b.time)
+  return chosen
+}
+
+// A blank frame (what some browsers return when they cannot draw a video) scores near zero.
+const usable = (samples) => samples.length >= 3 && Math.max(...samples.map((s) => s.score)) > 1
+
+async function extractCandidates(file, onProgress, signal, host) {
+  const { video, cleanup } = await openVideo(file, host)
+  try {
+    const grab = makeSampler(video)
+    let samples = []
+    let firstFailure = ''
+    try {
+      samples = await captureByPlaying(video, grab, onProgress, signal)
+    } catch (err) {
+      if (err.message === 'cancelled') throw err
+      firstFailure = err.message
+    }
+    if (!usable(samples)) {
+      if (!firstFailure) firstFailure = 'no-usable-frames'
+      onProgress(0)
+      try {
+        video.pause()
+        video.currentTime = 0
+        samples = await captureBySeeking(video, grab, onProgress, signal)
+      } catch (err) {
+        if (err.message === 'cancelled') throw err
+        throw fail(`${firstFailure}+${err.message}`)
+      }
+      if (!usable(samples)) throw fail(`${firstFailure}+seek-no-frames`)
+    }
+    onProgress(100)
+    return pickBest(samples).map((f) => ({ id: crypto.randomUUID(), time: f.time, score: f.score, blob: f.blob, previewUrl: URL.createObjectURL(f.blob) }))
+  } finally {
+    cleanup()
   }
 }
 
@@ -211,6 +290,8 @@ function VideoCaptureModal({ listingId, albumId, existingCount = 0, onClose, onS
   const framesRef = useRef([])
   const overlayRef = useRef(null)
   const cancelRef = useRef({ cancelled: false })
+  const hostRef = useRef(null)
+  const [detail, setDetail] = useState('')
 
   // The listing panel closes itself on any mousedown outside it. This window is drawn on the
   // page body (outside the panel), so stop those clicks from reaching the panel's listener.
@@ -241,7 +322,9 @@ function VideoCaptureModal({ listingId, albumId, existingCount = 0, onClose, onS
     setStage('working')
     try {
       cancelRef.current = { cancelled: false }
-      const found = await extractCandidates(file, setProgress, cancelRef.current)
+      // Let the progress view draw first so the video can be shown in it.
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      const found = await extractCandidates(file, setProgress, cancelRef.current, hostRef.current)
       setFrames(found)
       // Pre-select nothing: the seller decides what the buyer sees.
       setKeep({})
@@ -249,6 +332,7 @@ function VideoCaptureModal({ listingId, albumId, existingCount = 0, onClose, onS
     } catch (err) {
       setStage('intro')
       if (err && err.message === 'cancelled') return
+      setDetail((err && err.message) || 'unknown')
       setError("This browser couldn't read that video. If it came from an iPhone, try filming with Settings > Camera > Formats > Most Compatible, or open this page on your phone and film from here.")
     }
   }
@@ -361,7 +445,8 @@ function VideoCaptureModal({ listingId, albumId, existingCount = 0, onClose, onS
               <p className="text-xs text-text-muted mt-0 mb-4">
                 Tip: use one light from the side, and keep your phone steady. Nothing is uploaded until you choose which photos to keep.
               </p>
-              {error && <p className="text-sm text-[#c1666b] mb-3">{error}</p>}
+              {error && <p className="text-sm text-[#c1666b] mb-1">{error}</p>}
+              {error && detail && <p className="text-[11px] text-text-muted mb-3 mt-0">Technical detail (send this if it keeps happening): {detail}</p>}
               <label className={`${btn} inline-block bg-accent text-white border-accent`}>
                 Record or choose a video
                 <input type="file" accept="video/*" capture="environment" onChange={handleVideo} className="hidden" />
@@ -370,7 +455,8 @@ function VideoCaptureModal({ listingId, albumId, existingCount = 0, onClose, onS
           )}
 
           {stage === 'working' && (
-            <div className="py-8 text-center">
+            <div className="py-4 text-center">
+              <div ref={hostRef} className="mb-4" />
               <p className="text-sm text-text m-0">{progress === 0 ? 'Opening your video…' : `Finding the sharpest frames… ${progress}%`}</p>
               <div className="mt-3 h-1.5 bg-border rounded overflow-hidden"><div className="h-full bg-accent" style={{ width: `${progress}%` }} /></div>
               <p className="text-xs text-text-muted mt-3 mb-3">Keep this tab open and your screen on. It plays through your video once, so it takes about half the video's length.</p>
