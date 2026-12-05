@@ -157,6 +157,17 @@ function VideoCaptureModal({ listingId, existingCount = 0, onClose, onSaved }) {
   const [frames, setFrames] = useState([])
   const [keep, setKeep] = useState({}) // id -> shot type label
   const framesRef = useRef([])
+  const overlayRef = useRef(null)
+
+  // The listing panel closes itself on any mousedown outside it. This window is drawn on the
+  // page body (outside the panel), so stop those clicks from reaching the panel's listener.
+  useEffect(() => {
+    const el = overlayRef.current
+    if (!el) return undefined
+    const stop = (e) => e.stopPropagation()
+    el.addEventListener('mousedown', stop)
+    return () => el.removeEventListener('mousedown', stop)
+  }, [])
 
   useEffect(() => {
     framesRef.current = frames
@@ -254,8 +265,8 @@ function VideoCaptureModal({ listingId, existingCount = 0, onClose, onSaved }) {
   const btn = 'font-sans text-sm rounded px-3.5 py-2 cursor-pointer border'
 
   return createPortal(
-    <div className="fixed inset-0 z-[200] bg-black/60 flex items-start sm:items-center justify-center p-0 sm:p-6 overflow-y-auto" role="dialog" aria-modal="true">
-      <div className="bg-bg w-full max-w-2xl sm:rounded-lg border border-border font-sans">
+    <div ref={overlayRef} className="fixed inset-0 z-[1100] bg-black/70 flex items-start sm:items-center justify-center p-0 sm:p-6 overflow-y-auto" role="dialog" aria-modal="true">
+      <div className="bg-bg text-text w-full max-w-2xl sm:rounded-lg border border-border font-sans min-h-screen sm:min-h-0">
         <div className="flex items-start justify-between gap-3 p-5 pb-2">
           <div>
             <h2 className="m-0 font-serif italic text-2xl text-text">Film your copy</h2>
