@@ -27,8 +27,6 @@ function ScanCrateReviewRow({ item, isDuplicate, onFieldChange, onToggleInclude,
   const foldOthers = spineMatches.length > 0 && others.length > 0 && !showOthers
   const visibleCandidates = foldOthers ? spineMatches : candidates
   const spineClues = [
-    ['Label', item.label],
-    ['Catalog #', item.catalogNumber],
     ['Edition', item.edition],
     ['Country', item.country],
     ['Year', item.year],
@@ -84,9 +82,39 @@ function ScanCrateReviewRow({ item, isDuplicate, onFieldChange, onToggleInclude,
             </p>
           )}
 
-          {spineClues.length > 0 && (
+          {(item.label || item.catalogNumber || spineClues.length > 0 || item.discogsStatus === 'none') && (
             <div className="mb-1.5">
-              <p className="m-0 mb-0.5 text-[10px] uppercase tracking-wider text-text-faint">Read from the spine</p>
+              <p className="m-0 mb-0.5 text-[10px] uppercase tracking-wider text-text-faint">Read from the spine (fix anything misread, then search again)</p>
+              <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                <input
+                  type="text"
+                  value={item.label || ''}
+                  onChange={(e) => onFieldChange(item.key, 'label', e.target.value)}
+                  placeholder="Label"
+                  aria-label="Label read from the spine"
+                  className="w-40 min-w-0 bg-bg border border-border text-text px-2 py-1 rounded text-[12px]"
+                />
+                <input
+                  type="text"
+                  value={item.catalogNumber || ''}
+                  onChange={(e) => onFieldChange(item.key, 'catalogNumber', e.target.value)}
+                  placeholder="Catalog #"
+                  aria-label="Catalog number read from the spine"
+                  className={`w-32 min-w-0 bg-bg border text-text px-2 py-1 rounded text-[12px] font-mono ${item.catalogUnsure ? 'border-[#b7791f]' : 'border-border'}`}
+                />
+                <button
+                  onClick={() => onRetrySearch(item.key)}
+                  disabled={item.discogsStatus === 'searching' || item.discogsStatus === 'fetching'}
+                  className="text-[11px] font-semibold bg-surface text-text border border-border-strong rounded px-2 py-1 cursor-pointer disabled:opacity-60"
+                >
+                  Search again
+                </button>
+              </div>
+              {item.catalogUnsure && item.catalogNumber && (
+                <p className="m-0 mb-1 text-[11px] text-[#b7791f]">
+                  The catalog number was hard to read on the photo. Check it against your spine.
+                </p>
+              )}
               <div className="flex flex-wrap gap-1">
                 {spineClues.map(([name, value]) => (
                   <span key={name} className="text-[11px] border border-border rounded px-1.5 py-0.5 bg-bg text-text">
@@ -184,9 +212,19 @@ function ScanCrateReviewRow({ item, isDuplicate, onFieldChange, onToggleInclude,
                             View on Discogs
                           </a>
                           {candidate.spineReasons?.length > 0 && (
-                            <span className={`inline-block mt-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded ${candidate.spineMatch ? 'bg-accent text-bg' : 'bg-border text-text-muted'}`}>
+                            <span className={`inline-block mt-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded ${candidate.spineMatch === 'catalog-close' ? 'bg-[#b08d57] text-bg' : candidate.spineMatch ? 'bg-accent text-bg' : 'bg-border text-text-muted'}`}>
                               Matches spine: {candidate.spineReasons.join(', ')}
                             </span>
+                          )}
+                          {candidate.spineMatch === 'catalog-close' && (
+                            <p className="m-0 mt-0.5 text-[11px] text-[#b7791f]">
+                              This listing is {candidate.catno}; the photo read {item.catalogNumber}. One character differs, so check the digits on your spine.
+                            </p>
+                          )}
+                          {candidate.spineMatch === 'label' && item.catalogNumber && (
+                            <p className="m-0 mt-0.5 text-[11px] text-text-muted">
+                              Different catalog number from the spine ({item.catalogNumber}).
+                            </p>
                           )}
                         </div>
                         <div className="flex flex-col gap-1 flex-shrink-0">

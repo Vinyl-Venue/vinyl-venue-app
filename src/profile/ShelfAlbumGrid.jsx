@@ -18,8 +18,9 @@ function groupAlbums(albums) {
   return all.sort((x, y) => pos.get(x.items[0]) - pos.get(y.items[0]))
 }
 
-const pill = 'absolute left-2 top-10 z-10 bg-text text-bg font-mono text-[10px] tracking-wider px-2 py-0.5 pointer-events-none'
-const arrow = 'absolute top-1/2 -translate-y-1/2 z-20 w-7 h-7 rounded-full border-0 bg-black/60 text-white text-lg leading-none cursor-pointer hover:bg-accent flex items-center justify-center'
+// The pressing switcher sits in its own bar under the cover so it never covers the art.
+const bar = 'flex items-center justify-between gap-1 mt-1.5 bg-surface border border-border rounded px-1 py-0.5'
+const arrow = 'w-8 h-8 flex-shrink-0 rounded border-0 bg-transparent text-text text-xl leading-none cursor-pointer hover:bg-bg hover:text-accent flex items-center justify-center'
 
 // One stacked tile: the other pressings' covers peek out behind the front
 // card toward the top-right, fading with depth, like the Crates view.
@@ -31,6 +32,9 @@ function PressingStack({ items, renderCard }) {
   const step = 9
   const pad = layers * step
   const opacities = [0.85, 0.65, 0.45]
+  // What tells this pressing apart from the others in the stack.
+  const front = items[cur] || {}
+  const detail = [front.pressingYear || front.year, front.pressingCountry, front.label].filter(Boolean).join(' · ')
 
   function flip(delta, e) {
     e.stopPropagation()
@@ -54,11 +58,14 @@ function PressingStack({ items, renderCard }) {
           />
         </div>
       ))}
-      <div className="relative">
-        {renderCard(items[cur])}
-        <span className={pill}>{cur + 1} / {n} PRESSINGS</span>
-        <button type="button" aria-label="Previous pressing" className={`${arrow} left-1.5`} onClick={(e) => flip(-1, e)}>&lsaquo;</button>
-        <button type="button" aria-label="Next pressing" className={`${arrow} right-1.5`} onClick={(e) => flip(1, e)}>&rsaquo;</button>
+      <div className="relative">{renderCard(items[cur])}</div>
+      <div className={bar}>
+        <button type="button" aria-label="Previous pressing" className={arrow} onClick={(e) => flip(-1, e)}>&lsaquo;</button>
+        <div className="min-w-0 flex-1 text-center font-sans leading-tight">
+          <p className="m-0 text-[11px] font-semibold text-text">Pressing {cur + 1} of {n}</p>
+          {detail && <p className="m-0 text-[10px] text-text-muted truncate">{detail}</p>}
+        </div>
+        <button type="button" aria-label="Next pressing" className={arrow} onClick={(e) => flip(1, e)}>&rsaquo;</button>
       </div>
     </div>
   )
@@ -75,6 +82,8 @@ function ShelfAlbumGrid({ albums, isOwnProfile, onDelete, onEdit, onSelect }) {
         genre={album?.genre}
         imageUrl={album?.imageUrl}
         isInCollection={album?.isInCollection}
+        copyNumber={album?.copyNumber}
+        editionSize={album?.editionSize}
         listing={album?.listing}
         rarityRank={album?.rarityRank}
         rarityBreakdown={album?.rarityBreakdown}

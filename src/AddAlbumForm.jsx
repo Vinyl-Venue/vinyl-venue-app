@@ -78,6 +78,8 @@ function AddAlbumForm({
   const [format, setFormat] = useState('')
   const [vinylColor, setVinylColor] = useState('')
   const [edition, setEdition] = useState('')
+  const [copyNumber, setCopyNumber] = useState('')
+  const [editionSize, setEditionSize] = useState('')
   const [pressingYear, setPressingYear] = useState('')
   const [barcode, setBarcode] = useState('')
   const [notes, setNotes] = useState('')
@@ -131,6 +133,8 @@ function AddAlbumForm({
       setFormat(editingAlbum.format || '')
       setVinylColor(editingAlbum.vinylColor || '')
       setEdition(editingAlbum.edition || '')
+      setCopyNumber(editingAlbum.copyNumber ? String(editingAlbum.copyNumber) : '')
+      setEditionSize(editingAlbum.editionSize ? String(editingAlbum.editionSize) : '')
       setPressingYear(editingAlbum.pressingYear ? String(editingAlbum.pressingYear) : '')
       setBarcode(editingAlbum.barcode || '')
       setNotes(editingAlbum.notes || '')
@@ -160,6 +164,8 @@ function AddAlbumForm({
     setFormat('')
     setVinylColor('')
     setEdition('')
+    setCopyNumber('')
+    setEditionSize('')
     setPressingYear('')
     setBarcode('')
     setNotes('')
@@ -438,6 +444,12 @@ function AddAlbumForm({
       return
     }
 
+    // A copy number cannot be higher than the number of copies made.
+    if (copyNumber && editionSize && Number(copyNumber) > Number(editionSize)) {
+      setSubmitError(`Copy number ${copyNumber} is higher than the edition size of ${editionSize}. Check both numbers.`)
+      return
+    }
+
     const albumData = {
       title: title,
       artist: artist,
@@ -458,6 +470,8 @@ function AddAlbumForm({
       format: format,
       vinylColor: vinylColor,
       edition: edition,
+      copyNumber: copyNumber ? Number(copyNumber) : null,
+      editionSize: editionSize ? Number(editionSize) : null,
       pressingYear: pressingYear,
       barcode: barcode,
       notes: notes,
@@ -685,6 +699,12 @@ function AddAlbumForm({
         <input type="text" placeholder="Vinyl color (e.g. Blue, Black)" value={vinylColor} onChange={(event) => setVinylColor(event.target.value)} className={inputClass} />
         <input type="text" placeholder="Edition (e.g. First press, 180g, Limited)" value={edition} onChange={(event) => setEdition(event.target.value)} className={inputClass} />
         <input type="number" placeholder="Pressing year" value={pressingYear} onChange={(event) => setPressingYear(event.target.value)} className={`${inputClass} w-32`} />
+        <div className="flex items-center gap-1.5">
+          <span className="text-sm text-text-muted">Numbered copy</span>
+          <input type="number" min="1" placeholder="No." aria-label="Copy number" value={copyNumber} onChange={(event) => setCopyNumber(event.target.value)} className={`${inputClass} w-20`} />
+          <span className="text-sm text-text-muted">of</span>
+          <input type="number" min="1" placeholder="Made" aria-label="Number of copies in the edition" value={editionSize} onChange={(event) => setEditionSize(event.target.value)} className={`${inputClass} w-24`} />
+        </div>
         <input type="text" placeholder="Barcode" value={barcode} onChange={(event) => setBarcode(event.target.value)} className={inputClass} />
       </div>
       <div className="mb-2.5">
@@ -754,4 +774,4 @@ function AddAlbumForm({
   )
 }
 
-export default AddAlbumForm
+export default AddAlbumForm

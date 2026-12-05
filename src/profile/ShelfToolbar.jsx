@@ -7,7 +7,9 @@ export const SORT_OPTIONS = [
   { value: 'rarity', label: 'Rarest first' },
   { value: 'title', label: 'Title A–Z' },
   { value: 'artist', label: 'Artist A–Z' },
-  { value: 'year', label: 'Year (oldest)' }
+  { value: 'year', label: 'Year (oldest)' },
+  { value: 'pressingOld', label: 'Pressing year (oldest)' },
+  { value: 'pressingNew', label: 'Pressing year (newest)' }
 ]
 
 // Search, sort, genre filter and Crates / Grid / Wall toggle for the
@@ -15,6 +17,7 @@ export const SORT_OPTIONS = [
 // scan a crate, import CSV) and Export CSV.
 function ShelfToolbar({
   search, setSearch, sort, setSort, genre, setGenre, genres,
+  pressingYear, setPressingYear, pressingYears = [], hasUnconfirmedYear = false,
   shelfView, setShelfView, isOwnProfile, onAddOne, onScan, onImport, onExport, disabled
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
@@ -24,7 +27,7 @@ function ShelfToolbar({
     <div className="flex flex-wrap gap-3 items-center font-sans">
       <input
         type="text"
-        placeholder="Search this shelf"
+        placeholder="Search title, artist, year, label..."
         value={search}
         onChange={(e) => setSearch(e.target.value)}
         disabled={disabled}
@@ -36,6 +39,11 @@ function ShelfToolbar({
       <select value={genre} onChange={(e) => setGenre(e.target.value)} disabled={disabled} className={field} aria-label="Genre">
         <option value="">Genre</option>
         {genres.map((g) => <option key={g} value={g}>{g}</option>)}
+      </select>
+      <select value={pressingYear} onChange={(e) => setPressingYear(e.target.value)} disabled={disabled} className={field} aria-label="Pressing year">
+        <option value="">Pressing year</option>
+        {pressingYears.map((y) => <option key={y} value={String(y)}>{y}</option>)}
+        {hasUnconfirmedYear && <option value="unknown">Year not confirmed</option>}
       </select>
 
       <div className="flex">

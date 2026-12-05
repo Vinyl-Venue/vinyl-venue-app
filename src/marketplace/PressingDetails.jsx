@@ -37,6 +37,7 @@ function PressingDetails({ item, showCondition = true, notesLabel = 'Notes' }) {
   const chips = [
     item.vinylColor && `${item.vinylColor} vinyl`,
     item.edition,
+    item.copyNumber && `No. ${item.copyNumber}${item.editionSize ? ` of ${item.editionSize}` : ''}`,
     item.format,
     item.pressingCountry && (item.pressingYear ? `${item.pressingCountry} ${item.pressingYear}` : item.pressingCountry)
   ].filter(Boolean)
@@ -50,6 +51,7 @@ function PressingDetails({ item, showCondition = true, notesLabel = 'Notes' }) {
     ['Released', item.pressingYear || item.year],
     ['Vinyl', item.vinylColor],
     ['Edition', item.edition],
+    ['Numbered copy', item.copyNumber ? `${item.copyNumber}${item.editionSize ? ` of ${item.editionSize}` : ''}` : item.editionSize ? `Limited to ${item.editionSize}` : ''],
     ['Matrix / runout', item.matrixNumber],
     ['Deadwax', item.deadwax],
     ['Barcode', item.barcode]

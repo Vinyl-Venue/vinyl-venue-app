@@ -62,6 +62,7 @@ function ProfilePage() {
   const [collectionSearch, setCollectionSearch] = useState('')
   const [shelfSort, setShelfSort] = useState('recent')
   const [genreFilter, setGenreFilter] = useState('')
+  const [pressingYearFilter, setPressingYearFilter] = useState('')
   const [followingCount, setFollowingCount] = useState(0)
   const [followersCount, setFollowersCount] = useState(0)
   const [ratingInfo, setRatingInfo] = useState({ average: 0, count: 0 })
@@ -490,11 +491,21 @@ function ProfilePage() {
     rarity: (a, b) => (a.rarityRank || Infinity) - (b.rarityRank || Infinity),
     title: (a, b) => (a.title || '').localeCompare(b.title || ''),
     artist: (a, b) => (a.artist || '').localeCompare(b.artist || ''),
-    year: (a, b) => (Number(a.year) || 9999) - (Number(b.year) || 9999)
+    year: (a, b) => (Number(a.year) || 9999) - (Number(b.year) || 9999),
+    // Albums without a confirmed pressing year always sort to the end.
+    pressingOld: (a, b) => (Number(a.pressingYear) || 9999) - (Number(b.pressingYear) || 9999),
+    pressingNew: (a, b) => (Number(b.pressingYear) || -1) - (Number(a.pressingYear) || -1)
   }
+  const shelfPressingYears = [...new Set(realAlbums.map((a) => Number(a.pressingYear)).filter(Boolean))].sort((a, b) => a - b)
+  const hasUnconfirmedYear = realAlbums.some((a) => !a.pressingYear)
   const visibleRest = restOfShelf
     .filter((a) => !genreFilter || a.genre === genreFilter)
-    .filter((a) => !normalizedSearch || a.title.toLowerCase().includes(normalizedSearch) || a.artist.toLowerCase().includes(normalizedSearch))
+    .filter((a) => !pressingYearFilter || (pressingYearFilter === 'unknown' ? !a.pressingYear : String(a.pressingYear) === pressingYearFilter))
+    .filter((a) => {
+      if (!normalizedSearch) return true
+      const haystack = [a.title, a.artist, a.label, a.catalogNumber, a.pressingCountry, a.pressingYear, a.year, a.edition].filter(Boolean).join(' ').toLowerCase()
+      return haystack.includes(normalizedSearch)
+    })
     .sort(sorters[shelfSort] || sorters.recent)
 
   const name = displayNameFor(profile)
@@ -643,6 +654,10 @@ function ProfilePage() {
             genre={genreFilter}
             setGenre={setGenreFilter}
             genres={shelfGenres}
+            pressingYear={pressingYearFilter}
+            setPressingYear={setPressingYearFilter}
+            pressingYears={shelfPressingYears}
+            hasUnconfirmedYear={hasUnconfirmedYear}
             shelfView={shelfView}
             setShelfView={setShelfView}
             isOwnProfile={isOwnProfile}

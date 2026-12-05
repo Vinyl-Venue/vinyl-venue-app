@@ -58,7 +58,7 @@ function AlbumDetailContent({ album, onClose, isOwnAlbum = false }) {
 
   const hasPressingDetails =
     album.label || album.pressingCountry || album.matrixNumber || album.deadwax ||
-    album.catalogNumber || album.format || album.vinylColor || album.edition || album.pressingYear || album.barcode || album.notes ||
+    album.catalogNumber || album.format || album.vinylColor || album.edition || album.copyNumber || album.editionSize || album.pressingYear || album.barcode || album.notes ||
     album.sleeveCondition || album.mediaCondition ||
     (album.specialTags && album.specialTags.length > 0)
 
@@ -789,4 +789,4 @@ function AlbumDetailContent({ album, onClose, isOwnAlbum = false }) {
   )
 }
 
-export default AlbumDetailContent
+export default AlbumDetailContent

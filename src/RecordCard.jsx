@@ -10,7 +10,8 @@ const LISTING_BADGES = {
   auction: { label: 'Auction', color: '#c1666b' }
 }
 
-function RecordCard({ title, artist, year, genre, imageUrl, isInCollection, listing, onDelete, onClick, onEdit }) {
+function RecordCard({ title, artist, year, genre, imageUrl, isInCollection, copyNumber, editionSize, listing, onDelete, onClick, onEdit }) {
+  const numbered = copyNumber ? `No. ${copyNumber}${editionSize ? `/${editionSize}` : ''}` : ''
   function handleDeleteClick(event) {
     event.stopPropagation()
     if (!window.confirm(`Delete "${title}" from your shelf? This can't be undone.`)) return
@@ -45,11 +46,11 @@ function RecordCard({ title, artist, year, genre, imageUrl, isInCollection, list
         <p className="m-0 mt-0.5 font-sans text-xs text-white/85 truncate">
           {artist}
         </p>
-        {(year || genre || (listing && listing.listingType !== 'trade' && listing.price != null)) && (
+        {(year || genre || numbered || (listing && listing.listingType !== 'trade' && listing.price != null)) && (
           <p className="m-0 mt-0.5 font-sans text-[11px] text-white/60 truncate">
-            {[year, genre].filter(Boolean).join(' · ')}
+            {[year, genre, numbered].filter(Boolean).join(' · ')}
             {listing && listing.listingType !== 'trade' && listing.price != null && (
-              <span className="text-white font-bold">{year || genre ? ' · ' : ''}${Number(listing.price).toFixed(2)}</span>
+              <span className="text-white font-bold">{year || genre || numbered ? ' · ' : ''}${Number(listing.price).toFixed(2)}</span>
             )}
           </p>
         )}
@@ -90,4 +91,4 @@ function RecordCard({ title, artist, year, genre, imageUrl, isInCollection, list
   )
 }
 
-export default RecordCard
+export default RecordCard

@@ -224,6 +224,7 @@ function ScanCrateModal({ onClose, onImport, existingAlbums = [] }) {
       // for the exact one instead of every pressing of the title.
       label: item.label || '',
       catalogNumber: item.catalogNumber || '',
+      catalogUnsure: !!item.catalogUnsure,
       edition: item.edition || '',
       country: item.country || '',
       year: item.year ? String(item.year) : '',

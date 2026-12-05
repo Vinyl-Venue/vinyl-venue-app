@@ -19,6 +19,8 @@ export function rowToAlbum(row) {
     format: row.format,
     vinylColor: row.vinyl_color,
     edition: row.edition,
+    copyNumber: row.copy_number,
+    editionSize: row.edition_size,
     pressingYear: row.pressing_year,
     barcode: row.barcode,
     notes: row.notes,
@@ -123,6 +125,10 @@ export function albumToRow(album) {
     sleeve_condition: album.sleeveCondition,
     media_condition: album.mediaCondition,
     special_tags: album.specialTags,
+    // Numbered editions: which copy this is, and how many were made. Written explicitly (null
+    // when blank) so clearing the fields in the edit form actually clears them.
+    copy_number: album.copyNumber ? Number(album.copyNumber) : null,
+    edition_size: album.editionSize ? Number(album.editionSize) : null,
     tracklist: album.tracklist || null,
     credits: album.credits || null,
     ...pressingExtrasToRow(album)

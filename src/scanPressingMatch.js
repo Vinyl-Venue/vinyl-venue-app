@@ -11,6 +11,30 @@ export function sameCatalog(a, b) {
   return !!x && !!y && x === y
 }
 
+function editDistance(a, b) {
+  const dp = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)])
+  for (let j = 1; j <= b.length; j++) dp[0][j] = j
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+    }
+  }
+  return dp[a.length][b.length]
+}
+
+// 'exact' when the catalog numbers agree, 'close' when they differ by one character with the
+// same letter prefix (a spine digit that is creased, glared or partly hidden is easily misread:
+// 1-033 read as 1-035), otherwise null.
+export function catalogMatch(a, b) {
+  const x = norm(a)
+  const y = norm(b)
+  if (!x || !y) return null
+  if (x === y) return 'exact'
+  const prefix = (s) => (s.match(/^[a-z]+/) || [''])[0]
+  if (x.length >= 5 && y.length >= 5 && prefix(x) === prefix(y) && editDistance(x, y) <= 1) return 'close'
+  return null
+}
+
 // "Mobile Fidelity Sound Lab" matches "Mobile Fidelity Sound Lab, Inc." and the acronym "MFSL".
 export function sameLabel(a, b) {
   const x = norm(a)
@@ -60,7 +84,9 @@ export function rankCandidates(results, hints = {}) {
   const scored = results.map((r, i) => {
     const reasons = []
     let score = 0
-    if (catalogNumber && sameCatalog(r.catno, catalogNumber)) { reasons.push('catalog number'); score += 10 }
+    const cat = catalogNumber ? catalogMatch(r.catno, catalogNumber) : null
+    if (cat === 'exact') { reasons.push('catalog number'); score += 10 }
+    else if (cat === 'close') { reasons.push('catalog number (1 character off)'); score += 7 }
     if (label && sameLabel(r.label, label)) { reasons.push('label'); score += 4 }
     if (country && canonCountry(r.country) === canonCountry(country)) { reasons.push('country'); score += 2 }
     if (year && String(r.year || '') === String(year)) { reasons.push('year'); score += 2 }
@@ -69,7 +95,7 @@ export function rankCandidates(results, hints = {}) {
       const hits = wantedTerms.filter((t) => have.includes(t))
       if (hits.length) { reasons.push('edition'); score += hits.length }
     }
-    const spineMatch = reasons.includes('catalog number') ? 'catalog' : reasons.includes('label') ? 'label' : null
+    const spineMatch = cat === 'exact' ? 'catalog' : cat === 'close' ? 'catalog-close' : reasons.includes('label') ? 'label' : null
     return { ...r, spineMatch, spineReasons: reasons, _score: score, _i: i }
   })
   scored.sort((a, b) => b._score - a._score || a._i - b._i)
