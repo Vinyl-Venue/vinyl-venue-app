@@ -37,16 +37,22 @@ function ListingPhotoGallery({ listingId }) {
       </p>
       <img
         src={photos[activeIndex].image_url}
-        alt=""
-        className="w-full aspect-square object-cover rounded border border-border mb-2"
+        alt={photos[activeIndex].label || ''}
+        className="w-full aspect-square object-cover rounded border border-border mb-1"
       />
+      {photos[activeIndex].label ? (
+        <p className="text-xs text-text-muted mt-0 mb-2">{photos[activeIndex].label}</p>
+      ) : (
+        <div className="mb-1" />
+      )}
       {photos.length > 1 && (
         <div className="flex gap-1.5">
           {photos.map((photo, i) => (
             <img
               key={photo.id}
               src={photo.image_url}
-              alt=""
+              alt={photo.label || ''}
+              title={photo.label || ''}
               onClick={() => setActiveIndex(i)}
               className={`w-12 h-12 object-cover rounded cursor-pointer border ${
                 i === activeIndex ? 'border-accent' : 'border-border'
@@ -59,4 +65,4 @@ function ListingPhotoGallery({ listingId }) {
   )
 }
 
-export default ListingPhotoGallery
+export default ListingPhotoGallery

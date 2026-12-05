@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { supabase } from './supabaseClient'
 import { useAuth } from './AuthContext'
+import VideoCaptureModal from './VideoCaptureModal'
 
 const PLACEHOLDER = "https://placehold.co/80x80/1c1a15/1c1a15"
 
@@ -15,6 +16,7 @@ function ListingPhotoUploader({ listingId }) {
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
+  const [showVideo, setShowVideo] = useState(false)
 
   useEffect(() => {
     fetchPhotos()
@@ -106,12 +108,13 @@ function ListingPhotoUploader({ listingId }) {
       {!loading && photos.length > 0 && (
         <div className="flex flex-wrap gap-2 mb-2">
           {photos.map((photo) => (
-            <div key={photo.id} className="relative">
+            <div key={photo.id} className="relative w-16">
               <img
                 src={photo.image_url || PLACEHOLDER}
-                alt=""
+                alt={photo.label || ''}
                 className="w-16 h-16 object-cover rounded border border-border"
               />
+              {photo.label && <p className="m-0 mt-0.5 text-[9px] leading-tight text-text-muted truncate" title={photo.label}>{photo.label}</p>}
               <button
                 onClick={() => handleDeletePhoto(photo.id)}
                 className="absolute -top-1.5 -right-1.5 bg-bg border border-border rounded-full w-5 h-5 flex items-center justify-center text-text-muted text-xs cursor-pointer hover:border-accent hover:text-accent"
@@ -125,6 +128,13 @@ function ListingPhotoUploader({ listingId }) {
 
       {error && <p className="text-xs text-[#c1666b] mb-2">{error}</p>}
 
+      <button
+        type="button"
+        onClick={() => setShowVideo(true)}
+        className="inline-block text-xs text-accent bg-transparent border border-border rounded px-2.5 py-1.5 mr-2 cursor-pointer hover:border-accent"
+      >
+        Film your copy
+      </button>
       <label className="inline-block text-xs text-accent bg-transparent border border-border rounded px-2.5 py-1.5 cursor-pointer hover:border-accent">
         {uploading ? 'Uploading...' : '+ Add photos'}
         <input
@@ -136,8 +146,17 @@ function ListingPhotoUploader({ listingId }) {
           className="hidden"
         />
       </label>
+
+      {showVideo && (
+        <VideoCaptureModal
+          listingId={listingId}
+          existingCount={photos.length}
+          onClose={() => setShowVideo(false)}
+          onSaved={fetchPhotos}
+        />
+      )}
     </div>
   )
 }
 
-export default ListingPhotoUploader
+export default ListingPhotoUploader
