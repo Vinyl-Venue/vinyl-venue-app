@@ -486,6 +486,9 @@ function ProfilePage() {
 
   const normalizedSearch = collectionSearch.trim().toLowerCase()
   const shelfGenres = [...new Set(realAlbums.map((a) => a.genre).filter(Boolean))].sort()
+  // The year a copy was pressed. Adding an album from a Discogs listing stores that listing's
+  // year as the album year, so when no separate pressing year is set the album year stands in.
+  const pressYear = (a) => Number(a.pressingYear) || Number(a.year) || 0
   const sorters = {
     recent: (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0),
     rarity: (a, b) => (a.rarityRank || Infinity) - (b.rarityRank || Infinity),
@@ -493,20 +496,20 @@ function ProfilePage() {
     artist: (a, b) => (a.artist || '').localeCompare(b.artist || ''),
     year: (a, b) => (Number(a.year) || 9999) - (Number(b.year) || 9999),
     // Albums without a confirmed pressing year always sort to the end.
-    pressingOld: (a, b) => (Number(a.pressingYear) || 9999) - (Number(b.pressingYear) || 9999),
-    pressingNew: (a, b) => (Number(b.pressingYear) || -1) - (Number(a.pressingYear) || -1)
+    pressingOld: (a, b) => (pressYear(a) || 9999) - (pressYear(b) || 9999),
+    pressingNew: (a, b) => (pressYear(b) || -1) - (pressYear(a) || -1)
   }
-  const shelfPressingYears = [...new Set(realAlbums.map((a) => Number(a.pressingYear)).filter(Boolean))].sort((a, b) => a - b)
-  const hasUnconfirmedYear = realAlbums.some((a) => !a.pressingYear)
+  const shelfPressingYears = [...new Set(realAlbums.map(pressYear).filter(Boolean))].sort((a, b) => a - b)
+  const hasUnconfirmedYear = realAlbums.some((a) => !pressYear(a))
   // Sorting by pressing year groups the whole shelf under year headings, so it starts from
   // every album (the rarest-15 strip is only a highlight, not a separate shelf).
   const groupByYear = shelfSort === 'pressingOld' || shelfSort === 'pressingNew'
   const visibleRest = (groupByYear ? realAlbums : restOfShelf)
     .filter((a) => !genreFilter || a.genre === genreFilter)
-    .filter((a) => !pressingYearFilter || (pressingYearFilter === 'unknown' ? !a.pressingYear : String(a.pressingYear) === pressingYearFilter))
+    .filter((a) => !pressingYearFilter || (pressingYearFilter === 'unknown' ? !pressYear(a) : String(pressYear(a)) === pressingYearFilter))
     .filter((a) => {
       if (!normalizedSearch) return true
-      const haystack = [a.title, a.artist, a.label, a.catalogNumber, a.pressingCountry, a.pressingYear, a.year, a.edition].filter(Boolean).join(' ').toLowerCase()
+      const haystack = [a.title, a.artist, a.label, a.catalogNumber, a.pressingCountry, pressYear(a) || '', a.edition].filter(Boolean).join(' ').toLowerCase()
       return haystack.includes(normalizedSearch)
     })
     .sort(sorters[shelfSort] || sorters.recent)
@@ -516,7 +519,7 @@ function ProfilePage() {
   if (groupByYear) {
     const byYear = new Map()
     visibleRest.forEach((a) => {
-      const k = a.pressingYear ? String(Number(a.pressingYear)) : 'unknown'
+      const k = pressYear(a) ? String(pressYear(a)) : 'unknown'
       if (!byYear.has(k)) byYear.set(k, [])
       byYear.get(k).push(a)
     })
