@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { supabase } from './supabaseClient'
 import { useAuth } from './AuthContext'
 import VideoCaptureModal from './VideoCaptureModal'
+import { setAlbumCover } from './albumCover'
 
 const PLACEHOLDER = "https://placehold.co/80x80/1c1a15/1c1a15"
 
@@ -10,13 +11,30 @@ const PLACEHOLDER = "https://placehold.co/80x80/1c1a15/1c1a15"
 // art already shown elsewhere. Multiple photos per listing (front, back,
 // vinyl surface, specific wear) since condition claims are much more
 // trustworthy to a buyer when backed by real photos of that exact copy.
-function ListingPhotoUploader({ listingId }) {
+function ListingPhotoUploader({ listingId, albumId, coverUrl }) {
   const { user } = useAuth()
   const [photos, setPhotos] = useState([])
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
   const [showVideo, setShowVideo] = useState(false)
+  const [cover, setCover] = useState(coverUrl || '')
+  const [settingCover, setSettingCover] = useState(false)
+
+  useEffect(() => { setCover(coverUrl || '') }, [coverUrl])
+  useEffect(() => {
+    function onCover(e) { if (e.detail && e.detail.albumId === albumId) setCover(e.detail.url) }
+    window.addEventListener('vv:album-cover-changed', onCover)
+    return () => window.removeEventListener('vv:album-cover-changed', onCover)
+  }, [albumId])
+
+  async function handleUseAsCover(url) {
+    setSettingCover(true)
+    setError('')
+    const result = await setAlbumCover({ albumId, url, userId: user.id })
+    setSettingCover(false)
+    if (!result.ok) setError(result.error)
+  }
 
   useEffect(() => {
     fetchPhotos()
@@ -115,6 +133,20 @@ function ListingPhotoUploader({ listingId }) {
                 className="w-16 h-16 object-cover rounded border border-border"
               />
               {photo.label && <p className="m-0 mt-0.5 text-[9px] leading-tight text-text-muted truncate" title={photo.label}>{photo.label}</p>}
+              {albumId && (
+                photo.image_url === cover ? (
+                  <p className="m-0 mt-0.5 text-[9px] font-semibold text-accent">Album cover</p>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={settingCover}
+                    onClick={() => handleUseAsCover(photo.image_url)}
+                    className="mt-0.5 p-0 border-0 bg-transparent text-[9px] text-accent underline cursor-pointer disabled:opacity-50"
+                  >
+                    Use as cover
+                  </button>
+                )
+              )}
               <button
                 onClick={() => handleDeletePhoto(photo.id)}
                 className="absolute -top-1.5 -right-1.5 bg-bg border border-border rounded-full w-5 h-5 flex items-center justify-center text-text-muted text-xs cursor-pointer hover:border-accent hover:text-accent"
@@ -150,6 +182,7 @@ function ListingPhotoUploader({ listingId }) {
       {showVideo && (
         <VideoCaptureModal
           listingId={listingId}
+          albumId={albumId}
           existingCount={photos.length}
           onClose={() => setShowVideo(false)}
           onSaved={fetchPhotos}

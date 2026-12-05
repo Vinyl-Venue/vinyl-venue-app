@@ -54,6 +54,17 @@ function ProfilePage() {
   const [isFollowing, setIsFollowing] = useState(false)
   const [loading, setLoading] = useState(true)
   const [selectedAlbum, setSelectedAlbum] = useState(null)
+
+  // A new cover photo set from the detail panel shows up on the shelf straight away.
+  useEffect(() => {
+    function onCover(e) {
+      const { albumId, url } = e.detail || {}
+      setAlbums((current) => current.map((a) => (a && a.id === albumId ? { ...a, imageUrl: url } : a)))
+      setSelectedAlbum((current) => (current && current.id === albumId ? { ...current, imageUrl: url } : current))
+    }
+    window.addEventListener('vv:album-cover-changed', onCover)
+    return () => window.removeEventListener('vv:album-cover-changed', onCover)
+  }, [])
   const [editingAlbum, setEditingAlbum] = useState(null)
   const [showImportModal, setShowImportModal] = useState(false)
   const [showScanCrateModal, setShowScanCrateModal] = useState(false)

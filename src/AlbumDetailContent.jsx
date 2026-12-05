@@ -633,7 +633,7 @@ function AlbumDetailContent({ album, onClose, isOwnAlbum = false }) {
                   >
                     Cancel this listing
                   </button>
-                  <ListingPhotoUploader listingId={existingListing.id} />
+                  <ListingPhotoUploader listingId={existingListing.id} albumId={album.id} coverUrl={album.imageUrl} />
                 </div>
               ) : listed ? (
                 <p className="text-accent text-sm text-center">Listed for sale in your marketplace!</p>

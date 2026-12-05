@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from './supabaseClient'
 import { useAuth } from './AuthContext'
+import { setAlbumCover } from './albumCover'
 
 // Turns one short video of a copy (cover, sleeve, disc, labels, runout) into labelled still
 // photos for a listing. The video never leaves the phone: frames are pulled out here in the
@@ -199,7 +200,7 @@ async function extractCandidates(file, onProgress, signal) {
   }
 }
 
-function VideoCaptureModal({ listingId, existingCount = 0, onClose, onSaved }) {
+function VideoCaptureModal({ listingId, albumId, existingCount = 0, onClose, onSaved }) {
   const { user } = useAuth()
   const [stage, setStage] = useState('intro') // intro | working | pick | saving
   const [progress, setProgress] = useState(0)
@@ -274,6 +275,7 @@ function VideoCaptureModal({ listingId, existingCount = 0, onClose, onSaved }) {
     let order = existingCount
     let failed = 0
     const savedIds = new Set()
+    let frontCoverUrl = null
     for (const frame of keptFrames) {
       const fileName = `${user.id}/${listingId}/${crypto.randomUUID()}.jpg`
       const { error: uploadError } = await supabase.storage
@@ -298,7 +300,12 @@ function VideoCaptureModal({ listingId, existingCount = 0, onClose, onSaved }) {
         continue
       }
       savedIds.add(frame.id)
+      if (!frontCoverUrl && keep[frame.id] === 'Front cover') frontCoverUrl = urlData.publicUrl
       order++
+    }
+    // The first photo marked "Front cover" becomes this album's cover for everyone who sees it.
+    if (frontCoverUrl && albumId) {
+      await setAlbumCover({ albumId, url: frontCoverUrl, userId: user.id })
     }
     if (failed > 0) {
       // Drop the ones that did save so a retry doesn't add them twice.
