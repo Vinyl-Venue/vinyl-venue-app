@@ -126,18 +126,37 @@ function ScanCrateModal({ onClose, onImport, existingAlbums = [] }) {
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
+  // Phone photos are often 5-12 MB. Reading one that large took over a minute (and sometimes
+  // failed), so shrink it first: 2000px on the long edge is plenty to read spines.
+  async function shrinkPhoto(file) {
+    try {
+      if (!file.type.startsWith('image/') || file.size < 600 * 1024) return file
+      const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+      const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.round(bitmap.width * scale)
+      canvas.height = Math.round(bitmap.height * scale)
+      canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85))
+      return blob && blob.size < file.size ? blob : file
+    } catch {
+      return file // anything unsupported: send the original
+    }
+  }
+
   async function handleUpload() {
     if (!selectedFile) return
 
     setUploading(true)
     setError('')
 
-    const fileExt = selectedFile.name.split('.').pop()
+    const toUpload = await shrinkPhoto(selectedFile)
+    const fileExt = toUpload === selectedFile ? (selectedFile.name.split('.').pop() || 'jpg') : 'jpg'
     const fileName = `${user.id}/${crypto.randomUUID()}.${fileExt}`
 
     const { error: uploadError } = await supabase.storage
       .from('crate-scans')
-      .upload(fileName, selectedFile)
+      .upload(fileName, toUpload, { contentType: toUpload.type || 'image/jpeg' })
 
     if (uploadError) {
       console.error('Error uploading crate scan:', uploadError.message)
@@ -167,20 +186,45 @@ function ScanCrateModal({ onClose, onImport, existingAlbums = [] }) {
       return
     }
 
-    try {
-      const res = await fetch(
-        'https://mjfnyqjahseojjbvnswp.supabase.co/functions/v1/scan-crate',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${accessToken}`
-          },
-          body: JSON.stringify({ imageUrl: uploadedUrl })
-        }
-      )
+    // The reading step can be slow or fail with a 502 now and then, so give it up to 2 minutes
+    // and try once more automatically instead of leaving the phone waiting with no result.
+    async function callScan() {
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 120000)
+      try {
+        const res = await fetch(
+          'https://mjfnyqjahseojjbvnswp.supabase.co/functions/v1/scan-crate',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${accessToken}`
+            },
+            body: JSON.stringify({ imageUrl: uploadedUrl }),
+            signal: controller.signal
+          }
+        )
+        const body = await res.json().catch(() => ({ error: `The photo reader returned an error (${res.status}).` }))
+        return { status: res.status, body }
+      } finally {
+        clearTimeout(timer)
+      }
+    }
 
-      const data = await res.json()
+    try {
+      let result
+      try {
+        result = await callScan()
+        if (result.status >= 500) result = await callScan()
+      } catch (err) {
+        if (err && err.name === 'AbortError') {
+          setIdentifyError('Reading the photo took too long. Please tap Identify records to try again. A closer photo of fewer records is faster.')
+          setIdentifying(false)
+          return
+        }
+        throw err
+      }
+      const data = result.body
 
       if (data.error) {
         setIdentifyError(data.error)
@@ -527,7 +571,7 @@ function ScanCrateModal({ onClose, onImport, existingAlbums = [] }) {
                   disabled={identifying}
                   className="w-full bg-accent text-bg border-0 px-3 py-2 rounded text-sm font-bold cursor-pointer disabled:opacity-60 mb-2"
                 >
-                  {identifying ? 'Identifying records... (10-20s)' : 'Identify records'}
+                  {identifying ? 'Reading your photo... can take up to a minute' : 'Identify records'}
                 </button>
                 {identifyError && <p className="text-sm text-[#c1666b] mb-2">{identifyError}</p>}
                 <button
@@ -681,4 +725,4 @@ function ScanCrateModal({ onClose, onImport, existingAlbums = [] }) {
   )
 }
 
-export default ScanCrateModal
+export default ScanCrateModal

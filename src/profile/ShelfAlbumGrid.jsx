@@ -42,7 +42,9 @@ function PressingStack({ items, renderCard }) {
   }
 
   return (
-    <div className="relative" style={{ paddingTop: pad, paddingRight: pad }}>
+    <div>
+      {/* The peeking covers are positioned against this box only (card area), not the bar below. */}
+      <div className="relative" style={{ paddingTop: pad, paddingRight: pad }}>
       {[3, 2, 1].filter((d) => layers >= d).map((d) => (
         <div
           key={d}
@@ -59,7 +61,8 @@ function PressingStack({ items, renderCard }) {
         </div>
       ))}
       <div className="relative">{renderCard(items[cur])}</div>
-      <div className={bar}>
+      </div>
+      <div className={bar} style={{ marginRight: pad }}>
         <button type="button" aria-label="Previous pressing" className={arrow} onClick={(e) => flip(-1, e)}>&lsaquo;</button>
         <div className="min-w-0 flex-1 text-center font-sans leading-tight">
           <p className="m-0 text-[11px] font-semibold text-text">Pressing {cur + 1} of {n}</p>
