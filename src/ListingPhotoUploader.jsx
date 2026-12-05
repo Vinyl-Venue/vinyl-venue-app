@@ -3,6 +3,7 @@ import { supabase } from './supabaseClient'
 import { useAuth } from './AuthContext'
 import VideoCaptureModal from './VideoCaptureModal'
 import { setAlbumCover } from './albumCover'
+import ConditionSuggestion from './ConditionSuggestion'
 
 const PLACEHOLDER = "https://placehold.co/80x80/1c1a15/1c1a15"
 
@@ -11,7 +12,7 @@ const PLACEHOLDER = "https://placehold.co/80x80/1c1a15/1c1a15"
 // art already shown elsewhere. Multiple photos per listing (front, back,
 // vinyl surface, specific wear) since condition claims are much more
 // trustworthy to a buyer when backed by real photos of that exact copy.
-function ListingPhotoUploader({ listingId, albumId, coverUrl }) {
+function ListingPhotoUploader({ listingId, albumId, coverUrl, sleeveCondition, mediaCondition }) {
   const { user } = useAuth()
   const [photos, setPhotos] = useState([])
   const [loading, setLoading] = useState(true)
@@ -178,6 +179,10 @@ function ListingPhotoUploader({ listingId, albumId, coverUrl }) {
           className="hidden"
         />
       </label>
+
+      {albumId && !loading && (
+        <ConditionSuggestion photos={photos} albumId={albumId} sleeve={sleeveCondition} media={mediaCondition} />
+      )}
 
       {showVideo && (
         <VideoCaptureModal

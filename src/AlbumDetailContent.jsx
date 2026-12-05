@@ -108,6 +108,18 @@ function AlbumDetailContent({ album, onClose, isOwnAlbum = false }) {
     fetchComments()
   }, [album.id])
 
+  // A grade accepted from the photo check shows here straight away.
+  useEffect(() => {
+    function onGrade(e) {
+      const { albumId, field, grade } = e.detail || {}
+      if (albumId !== album.id) return
+      if (field === 'sleeve') setLocalSleeveCondition(grade)
+      else setLocalMediaCondition(grade)
+    }
+    window.addEventListener('vv:album-condition-changed', onGrade)
+    return () => window.removeEventListener('vv:album-condition-changed', onGrade)
+  }, [album.id])
+
   function handleStartEditCondition() {
     setSleeveConditionInput(localSleeveCondition)
     setMediaConditionInput(localMediaCondition)
@@ -633,7 +645,7 @@ function AlbumDetailContent({ album, onClose, isOwnAlbum = false }) {
                   >
                     Cancel this listing
                   </button>
-                  <ListingPhotoUploader listingId={existingListing.id} albumId={album.id} coverUrl={album.imageUrl} />
+                  <ListingPhotoUploader listingId={existingListing.id} albumId={album.id} coverUrl={album.imageUrl} sleeveCondition={localSleeveCondition} mediaCondition={localMediaCondition} />
                 </div>
               ) : listed ? (
                 <p className="text-accent text-sm text-center">Listed for sale in your marketplace!</p>
