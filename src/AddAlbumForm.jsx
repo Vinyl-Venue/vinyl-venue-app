@@ -94,6 +94,9 @@ function AddAlbumForm({
   const [discogsError, setDiscogsError] = useState('')
   const [versions, setVersions] = useState([])
   const [versionsTotal, setVersionsTotal] = useState(null)
+  // The other pressings that were on offer when one was picked, so the seller can go back to them
+  // without searching again.
+  const [savedChoices, setSavedChoices] = useState(null)
   const [saving, setSaving] = useState(false)
   const [submitError, setSubmitError] = useState('')
   const [albumHint, setAlbumHint] = useState(null)
@@ -175,6 +178,7 @@ function AddAlbumForm({
     setSpecialTags([])
     setDiscogsResults([])
     setVersions([])
+    setSavedChoices(null)
     setPickedTitle('')
     setPickedArtist('')
     setDiscogsError('')
@@ -238,6 +242,7 @@ function AddAlbumForm({
     if (item.year && !year.trim()) setYear(String(item.year))
     setDiscogsResults([])
     setVersions([])
+    setSavedChoices(null)
     setScanNote('')
     setDiscogsError('')
     if (!item.masterId) return
@@ -265,6 +270,7 @@ function AddAlbumForm({
     setDiscogsMeta({ discogsMasterId: hint.masterId || null, pressingStatus: 'unconfirmed' })
     setDiscogsResults([])
     setVersions([])
+    setSavedChoices(null)
     setScanNote('Saved at album level. The pressing will show as not confirmed until you pick one.')
   }
 
@@ -274,6 +280,7 @@ function AddAlbumForm({
     setDiscogsError('')
     setDiscogsResults([])
     setVersions([])
+    setSavedChoices(null)
     const { results, error } = await discogsSearch('', '', { barcode: code, format: discogsFormat })
     setDiscogsSearching(false)
     if (error) { setDiscogsError(error); return }
@@ -322,6 +329,7 @@ function AddAlbumForm({
     setDiscogsError('')
     setDiscogsResults([])
     setVersions([])
+    setSavedChoices(null)
     let { results, error } = await discogsSearch('', '', { runout: text, format: discogsFormat })
     let loose = false
     if (!error && results.length === 0) {
@@ -364,6 +372,7 @@ function AddAlbumForm({
     setDiscogsError('')
     setDiscogsResults([])
     setVersions([])
+    setSavedChoices(null)
 
     const { results, error } = await discogsSearch(title, artist, { label, year, format: discogsFormat })
 
@@ -433,8 +442,21 @@ function AddAlbumForm({
       setCredits(release.credits)
     }
 
+    if (discogsResults.length > 0 || versions.length > 0) {
+      setSavedChoices({ results: discogsResults, versions, total: versionsTotal, hint: albumHint })
+    }
     setDiscogsResults([])
     setVersions([])
+  }
+
+  // Brings the other pressings back. Everything already typed stays as it is.
+  function handleBackToPressings() {
+    if (!savedChoices) return
+    setDiscogsResults(savedChoices.results)
+    setVersions(savedChoices.versions)
+    setVersionsTotal(savedChoices.total)
+    if (savedChoices.hint) setAlbumHint(savedChoices.hint)
+    setDiscogsError('')
   }
 
   async function handleSubmit(event) {
@@ -602,6 +624,18 @@ function AddAlbumForm({
           releaseId={discogsMeta.discogsReleaseId}
           details={{ label, catno: catalogNumber, year: pressingYear, country: pressingCountry, format, edition, vinylColor }}
         />
+      )}
+
+      {savedChoices && discogsResults.length === 0 && versions.length === 0 && (
+        <div className="mb-3">
+          <button
+            type="button"
+            onClick={handleBackToPressings}
+            className="font-sans text-sm text-accent bg-transparent border border-border rounded px-3 py-2 cursor-pointer hover:border-accent"
+          >
+            ← Not this one? Back to the other pressings
+          </button>
+        </div>
       )}
 
       {discogsResults.length > 0 && versions.length === 0 && (

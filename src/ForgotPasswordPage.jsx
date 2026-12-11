@@ -21,7 +21,12 @@ function ForgotPasswordPage() {
     setIsSubmitting(false)
 
     if (error) {
-      setErrorMessage(error.message)
+      // Supabase's built-in email sender allows only a few emails per hour for the whole site.
+      if (/rate limit/i.test(error.message) || error.status === 429) {
+        setErrorMessage("We've sent a lot of emails in the last hour, so we can't send another just yet. Please try again in about an hour.")
+      } else {
+        setErrorMessage(error.message)
+      }
       return
     }
 
@@ -63,4 +68,4 @@ function ForgotPasswordPage() {
   )
 }
 
-export default ForgotPasswordPage
+export default ForgotPasswordPage
