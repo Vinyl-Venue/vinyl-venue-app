@@ -93,7 +93,7 @@ export function applyAnswer(cands, question, value) {
 
 // ---------- Look-alikes ----------
 
-function outwardKey(c) {
+export function outwardKey(c) {
   return [c.yearNum || '', (c.country || '').toLowerCase(), (c.label || '').toLowerCase(), (c.catno || '').toLowerCase(), [...c.tokens].sort().join('|').toLowerCase()].join('~')
 }
 

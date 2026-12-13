@@ -1,12 +1,53 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { discogsPreview, musicbrainzByBarcode } from '../utils'
-import { labelCandidates, bestQuestion, applyAnswer, lookAlikeCounts, crossCheck, matchEntered, mismatchesEntered, hasFactsEntered } from './narrowPressings'
+import { labelCandidates, bestQuestion, applyAnswer, lookAlikeCounts, crossCheck, matchEntered, mismatchesEntered, hasFactsEntered, outwardKey } from './narrowPressings'
 import { compareMarkings } from './pressingMarkings'
 
 // Only fetch runout data for this many candidates at once (one request each).
 const RUNOUT_LIMIT = 12
 
 const PLACEHOLDER = 'https://placehold.co/80x80/E4E2DC/E4E2DC'
+
+// Discogs often holds several entries for what is physically the same pressing. Two entries that look
+// the same from outside (year, country, label, catalogue number, edition words) are the same pressing when
+// their identifiers also agree: the matrix / runout etchings, barcodes and other codes on the release.
+const normId = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '')
+function fingerprint(pv) {
+  const ids = (pv.identifiers || []).map((i) => `${normId(i.type)}:${normId(i.value)}`).filter((x) => !x.endsWith(':'))
+  return [...new Set(ids)].sort().join('|')
+}
+function collapseDuplicates(list, previews, enabled) {
+  if (!enabled) return { list, removed: 0 }
+  const groups = new Map()
+  for (const c of list) {
+    const k = outwardKey(c)
+    if (!groups.has(k)) groups.set(k, [])
+    groups.get(k).push(c)
+  }
+  const drop = new Set()
+  const extra = new Map()
+  for (const members of groups.values()) {
+    if (members.length < 2 || members.some((m) => !previews[m.id])) continue
+    const byFp = new Map()
+    for (const m of members) {
+      const fp = fingerprint(previews[m.id])
+      if (!byFp.has(fp)) byFp.set(fp, [])
+      byFp.get(fp).push(m)
+    }
+    for (const same of byFp.values()) {
+      if (same.length < 2) continue
+      // Keep the entry the most collectors own, so wants and counts land where the community is.
+      const keep = same.reduce((a, b) => ((b.have || 0) > (a.have || 0) ? b : a))
+      same.forEach((d) => { if (d !== keep) drop.add(d.id) })
+      extra.set(keep.id, same.length - 1)
+    }
+  }
+  return { list: list.filter((c) => !drop.has(c.id)).map((c) => (extra.has(c.id) ? { ...c, dupes: extra.get(c.id) } : c)), removed: drop.size }
+}
+function runoutLines(pv) {
+  if (!pv) return []
+  return (pv.identifiers || []).filter((i) => /matrix|runout|etch/i.test(i.type) && i.value).map((i) => i.value)
+}
 
 function summary(c) {
   return [c.year, c.country].filter(Boolean).join(' \u00b7 ') || c.title
@@ -95,10 +136,14 @@ function PressingFinder({ candidates, onPick, onCantTell, loadingId, barcode, en
     return () => { cancelled = true }
   }, [barcode])
 
-  const remaining = useMemo(
+  const remainingRaw = useMemo(
     () => answers.reduce((list, a) => applyAnswer(list, a.question, a.value), all),
     [all, answers]
   )
+  const needIds = useMemo(() => remainingRaw.length > 1 && remainingRaw.length <= RUNOUT_LIMIT && lookAlikeCounts(remainingRaw).size > 0, [remainingRaw])
+  const dedup = useMemo(() => collapseDuplicates(remainingRaw, previews, needIds), [remainingRaw, previews, needIds])
+  const remaining = dedup.list
+  const dedupePending = needIds && remainingRaw.some((c) => !previews[c.id])
   const question = useMemo(() => bestQuestion(remaining, skipped), [remaining, skipped])
   const popularId = useMemo(() => {
     const withHave = remaining.filter((c) => c.have != null)
@@ -146,15 +191,15 @@ function PressingFinder({ candidates, onPick, onCantTell, loadingId, barcode, en
   const allIdentical = remaining.length > 1 && twinCounts.size === remaining.length && new Set(remaining.map((c) => twinCounts.get(c.id))).size === 1 && twinCounts.get(remaining[0].id) === remaining.length - 1
 
   useEffect(() => {
-    if (!compare && !runoutOn) return
-    remaining.forEach(async (c) => {
+    if (!compare && !runoutOn && !needIds) return
+    ;(needIds ? remainingRaw : remaining).forEach(async (c) => {
       if (previews[c.id] || requested.current.has(c.id)) return
       requested.current.add(c.id)
       const { preview } = await discogsPreview(c.id)
       if (preview) setPreviews((p) => ({ ...p, [c.id]: preview }))
       else requested.current.delete(c.id)
     })
-  }, [compare, runoutOn, remaining, previews])
+  }, [compare, runoutOn, needIds, remainingRaw, remaining, previews])
 
   function answer(value, label) {
     setAnswers((a) => [...a, { question, value, label }])
@@ -171,6 +216,15 @@ function PressingFinder({ candidates, onPick, onCantTell, loadingId, barcode, en
       <p className="m-0 mb-2 font-mono text-[10px] tracking-wider uppercase text-text-faint">
         {remaining.length === 1 ? 'One pressing left' : `${remaining.length} possible pressing${remaining.length === 1 ? '' : 's'}`}
       </p>
+
+      {needIds && dedupePending && (
+        <p className="m-0 mb-2 text-[12px] text-text-faint">Checking for duplicate listings&hellip;</p>
+      )}
+      {dedup.removed > 0 && (
+        <p className="m-0 mb-2 text-[12px] text-text-muted">
+          {dedup.removed} duplicate Discogs listing{dedup.removed === 1 ? '' : 's'} of the same pressing {dedup.removed === 1 ? 'is' : 'are'} merged. Each one below is a genuinely different pressing.
+        </p>
+      )}
 
       {factsOn && (fit.hidden > 0 || showEverything) && (
         <p className="m-0 mb-2 text-[12px] text-text-muted">
@@ -285,6 +339,10 @@ function PressingFinder({ candidates, onPick, onCantTell, loadingId, barcode, en
                   <p className="m-0 text-[13px] font-semibold text-text">{summary(c)}</p>
                   <p className="m-0 text-[12px] text-text-muted">{detail(c)}</p>
                   <Traits c={c} />
+                  {runoutLines(pv).length > 0 && (
+                    <span className="block mt-1 font-mono text-[11px] text-text break-all">Runout on Discogs: {runoutLines(pv).join(' | ')}</span>
+                  )}
+                  {c.dupes > 0 && <span className="block mt-1 text-[11px] text-text-faint">Discogs lists {c.dupes + 1} entries for this exact pressing.</span>}
                   <Badges c={c} popular={c.id === popularId} check={checks.get(c.id)} twins={twinCounts.get(c.id)} runout={runoutResults.get(c.id)} />
                 </div>
                 <button
