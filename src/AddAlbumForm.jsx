@@ -113,6 +113,9 @@ function AddAlbumForm({
   const [purchaseOpen, setPurchaseOpen] = useState(false)
   const [justAdded, setJustAdded] = useState('')
   const formRef = useRef(null)
+  const lastAutoKey = useRef('')
+  const lastFilterKey = useRef('')
+  const latest = useRef({})
 
   useEffect(() => {
     if (editingAlbum) {
@@ -191,6 +194,8 @@ function AddAlbumForm({
     setDiscogsError('')
     setDetailsOpen(false)
     setPurchaseOpen(false)
+    lastAutoKey.current = ''
+    lastFilterKey.current = ''
   }
 
   function handleGenreChange(newGenre) {
@@ -265,6 +270,7 @@ function AddAlbumForm({
     const matched = new Set(results.map((r) => r.id))
     setVersions(all.map((v) => ({ ...v, barcodeMatch: tagBarcodeMatches && matched.has(v.id) })))
     setAlbumHint({ masterId: masterIds[0], name: results[0]?.title || '' })
+    lastFilterKey.current = filterKey()
     searchTypedPressings().then((extra) => { if (extra.length) setVersions((cur) => mergeVersions(cur, extra)) })
     return all.filter((v) => !matched.has(v.id)).length
   }
@@ -293,6 +299,7 @@ function AddAlbumForm({
     }
     setVersions(all.map((v) => ({ ...v, barcodeMatch: false })))
     setAlbumHint({ masterId: item.masterId, name: `${item.artist} - ${item.title}` })
+    lastFilterKey.current = filterKey()
     searchTypedPressings().then((extra) => { if (extra.length) setVersions((cur) => mergeVersions(cur, extra)) })
     setScanNote(`${total && total > all.length ? `${all.length} of ${total}` : all.length} pressing${all.length === 1 ? '' : 's'} of this album loaded. Answer the questions below to pick yours.`)
   }
@@ -576,6 +583,43 @@ function AddAlbumForm({
     onCancelEdit()
   }
 
+  function filterKey() {
+    return [label, catalogNumber, pressingCountry, pressingYear].map((v) => String(v || '').trim().toLowerCase()).join('|')
+  }
+  // The effects below call the newest handlers, not the ones from the render that scheduled them.
+  latest.current = { search: handleDiscogsSearch, more: handleLoadMore }
+
+  // Results appear on their own: once a title and artist are in and the typing pauses, search Discogs.
+  useEffect(() => {
+    if (editingAlbum || discogsMeta.discogsReleaseId) return undefined
+    const t = title.trim()
+    const a = artist.trim()
+    if (t.length < 2 || a.length < 2) return undefined
+    if (pickedTitle === title && pickedArtist === artist) return undefined
+    const key = `${t.toLowerCase()}|${a.toLowerCase()}|${discogsFormat}`
+    if (key === lastAutoKey.current) return undefined
+    const timer = setTimeout(() => {
+      lastAutoKey.current = key
+      latest.current.search()
+    }, 900)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [title, artist, discogsFormat, editingAlbum, discogsMeta.discogsReleaseId, pickedTitle, pickedArtist])
+
+  // Every detail typed narrows the list: when the label, catalog number, country or year change,
+  // pull the matching pressings from Discogs and merge them in (the finder then filters to what fits).
+  useEffect(() => {
+    if (editingAlbum || discogsMeta.discogsReleaseId || versions.length === 0) return undefined
+    const key = filterKey()
+    if (key === lastFilterKey.current) return undefined
+    const timer = setTimeout(() => {
+      lastFilterKey.current = key
+      if (key.replace(/\|/g, '') !== '') latest.current.more()
+    }, 1100)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [label, catalogNumber, pressingCountry, pressingYear, versions.length, editingAlbum, discogsMeta.discogsReleaseId])
+
   const subgenreOptions = SUBGENRE_MAP[genre] || []
   // Once an album's pressings are loaded, suggest only labels and countries that exist for it.
   const albumLabels = [...new Set(versions.map((v) => v.label).filter(Boolean))]
@@ -634,7 +678,7 @@ function AddAlbumForm({
           disabled={discogsSearching}
           className="bg-transparent border border-border text-text-muted px-3 py-2 rounded font-sans text-sm cursor-pointer hover:border-accent hover:text-accent disabled:opacity-60"
         >
-          {discogsSearching ? 'Searching...' : 'Find on Discogs'}
+          {discogsSearching ? 'Searching...' : 'Search again'}
         </button>
         {/* Two inputs on purpose: with capture="environment" a phone opens the
             camera and never offers the photo library. The library option has
@@ -648,6 +692,10 @@ function AddAlbumForm({
           <input type="file" accept="image/*" onChange={handleBarcodePhoto} className="hidden" aria-label="Upload a photo of a barcode from your photo library" />
         </label>
       </div>
+
+      {!editingAlbum && !discogsMeta.discogsReleaseId && versions.length === 0 && discogsResults.length === 0 && !discogsSearching && (
+        <p className="font-sans text-xs text-text-faint mb-2">Pressings from Discogs appear as soon as you enter a title and artist.</p>
+      )}
 
       {justAdded && (
         <p role="status" className="font-sans text-xs text-accent mb-2">✓ Added {justAdded} to your shelf. Ready for the next one.</p>

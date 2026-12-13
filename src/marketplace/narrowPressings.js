@@ -166,6 +166,36 @@ function catnoMatch(entered, candidate) {
   return best
 }
 
+const COUNTRY_ALIASES = {
+  usa: 'us', unitedstates: 'us', unitedstatesofamerica: 'us', america: 'us',
+  gb: 'uk', unitedkingdom: 'uk', greatbritain: 'uk', britain: 'uk', england: 'uk',
+  jp: 'japan', de: 'germany', fr: 'france', it: 'italy', nl: 'netherlands', ca: 'canada', au: 'australia'
+}
+const countryKey = (s) => { const k = nz(s); return COUNTRY_ALIASES[k] || k }
+
+// Which of the facts the collector typed this pressing contradicts. Only things that are
+// facts printed on the record count: catalogue number, country and pressing year.
+// A pressing that does not list a value is never counted against (Discogs data is patchy), and
+// label and edition are left to ranking because labels go by several names.
+export function mismatchesEntered(c, entered) {
+  const out = []
+  if (!entered) return out
+  if (nz(entered.catno) && c.catno && !catnoMatch(entered.catno, c.catno)) out.push('catalogue no.')
+  const ek = countryKey(entered.country)
+  if (ek && c.country) {
+    const tokens = String(c.country).split(/[^A-Za-z0-9]+/).filter(Boolean).map(countryKey)
+    if (countryKey(c.country) !== ek && !tokens.includes(ek)) out.push('country')
+  }
+  const ey = parseInt(String(entered.year || '').slice(0, 4), 10)
+  if (ey && c.yearNum && c.yearNum !== ey) out.push('year')
+  return out
+}
+
+export function hasFactsEntered(entered) {
+  if (!entered) return false
+  return !!(nz(entered.catno) || nz(entered.country) || parseInt(String(entered.year || '').slice(0, 4), 10))
+}
+
 // How well one pressing fits what was typed in the form. entered: { label, catno,
 // country, year, edition }. Returns { score, fields: [...] }.
 export function matchEntered(c, entered) {

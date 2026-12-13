@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { discogsPreview, musicbrainzByBarcode } from '../utils'
-import { labelCandidates, bestQuestion, applyAnswer, lookAlikeCounts, crossCheck, matchEntered } from './narrowPressings'
+import { labelCandidates, bestQuestion, applyAnswer, lookAlikeCounts, crossCheck, matchEntered, mismatchesEntered, hasFactsEntered } from './narrowPressings'
 import { compareMarkings } from './pressingMarkings'
 
 // Only fetch runout data for this many candidates at once (one request each).
@@ -61,13 +61,25 @@ function PressingFinder({ candidates, onPick, onCantTell, loadingId, barcode, en
   // Pressings that fit it are ranked first and badged, but nothing is hidden.
   const enteredKey = JSON.stringify(entered || {})
   const hasEntered = !!entered && Object.values(entered).some((v) => String(v || '').trim())
-  const all = useMemo(() => {
+  const [showEverything, setShowEverything] = useState(false)
+  const factsOn = hasFactsEntered(entered)
+  // Everything, ranked by how well it fits what was typed.
+  const ranked = useMemo(() => {
     const base = labelCandidates(candidates)
     if (!hasEntered) return base
-    const scored = base.map((c, i) => ({ ...c, entMatch: matchEntered(c, entered), _i: i }))
-    return scored.sort((a, b) => b.entMatch.score - a.entMatch.score || a._i - b._i)
+    const scored = base.map((c, i) => ({ ...c, entMatch: matchEntered(c, entered), miss: mismatchesEntered(c, entered), _i: i }))
+    return scored.sort((a, b) => a.miss.length - b.miss.length || b.entMatch.score - a.entMatch.score || a._i - b._i)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [candidates, enteredKey])
+  // Typed catalogue number, country and year narrow the list: pressings that contradict them drop out.
+  // If nothing agrees with everything, the closest ones are kept so the list is never empty.
+  const fit = useMemo(() => {
+    if (!factsOn) return { list: ranked, closest: false, hidden: 0 }
+    const best = Math.min(...ranked.map((c) => c.miss.length))
+    const list = ranked.filter((c) => c.miss.length === best)
+    return { list, closest: best > 0, hidden: ranked.length - list.length }
+  }, [ranked, factsOn])
+  const all = showEverything ? ranked : fit.list
   const [answers, setAnswers] = useState([])
   const [skipped, setSkipped] = useState(() => new Set())
   const [previews, setPreviews] = useState({})
@@ -159,6 +171,19 @@ function PressingFinder({ candidates, onPick, onCantTell, loadingId, barcode, en
       <p className="m-0 mb-2 font-mono text-[10px] tracking-wider uppercase text-text-faint">
         {remaining.length === 1 ? 'One pressing left' : `${remaining.length} possible pressing${remaining.length === 1 ? '' : 's'}`}
       </p>
+
+      {factsOn && (fit.hidden > 0 || showEverything) && (
+        <p className="m-0 mb-2 text-[12px] text-text-muted">
+          {showEverything
+            ? `Showing all ${ranked.length}, best fits first. `
+            : fit.closest
+              ? `Nothing fits everything you entered, so these are the closest ${fit.list.length}. `
+              : `${fit.list.length} fit what you entered; ${fit.hidden} that don't are hidden. `}
+          <button type="button" onClick={() => { setShowEverything(!showEverything); setAnswers([]) }} className="text-accent bg-transparent border-0 p-0 underline cursor-pointer text-[12px]">
+            {showEverything ? 'Show only the fits' : `Show all ${ranked.length}`}
+          </button>
+        </p>
+      )}
 
       {((total != null && total > candidates.length) || onLoadMore) && (
         <p className="m-0 mb-2 text-[12px] text-text-muted">
