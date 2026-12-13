@@ -549,9 +549,6 @@ function AlbumDetailContent({ album, onClose, isOwnAlbum = false }) {
             <>
               <PressingDetails item={album} showCondition={false} notesLabel="Notes" />
               <MarketPanel item={{ ...album, mediaCondition: localMediaCondition || album.mediaCondition }} />
-              {album.specialTags && album.specialTags.length > 0 && (
-                <p className="font-sans text-sm text-text-muted mt-3 mb-0"><strong className="text-text">Special:</strong> {album.specialTags.join(', ')}</p>
-              )}
             </>
           )}
         </div>

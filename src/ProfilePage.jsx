@@ -74,6 +74,7 @@ function ProfilePage() {
   const [shelfSort, setShelfSort] = useState('recent')
   const [genreFilter, setGenreFilter] = useState('')
   const [pressingYearFilter, setPressingYearFilter] = useState('')
+  const [tagFilter, setTagFilter] = useState('')
   const [followingCount, setFollowingCount] = useState(0)
   const [followersCount, setFollowersCount] = useState(0)
   const [ratingInfo, setRatingInfo] = useState({ average: 0, count: 0 })
@@ -512,15 +513,17 @@ function ProfilePage() {
   }
   const shelfPressingYears = [...new Set(realAlbums.map(pressYear).filter(Boolean))].sort((a, b) => a - b)
   const hasUnconfirmedYear = realAlbums.some((a) => !pressYear(a))
+  const shelfTags = [...new Set(realAlbums.flatMap((a) => a.specialTags || []))].sort((a, b) => a.localeCompare(b))
   // Sorting by pressing year groups the whole shelf under year headings, so it starts from
   // every album (the rarest-15 strip is only a highlight, not a separate shelf).
   const groupByYear = shelfSort === 'pressingOld' || shelfSort === 'pressingNew'
   const visibleRest = (groupByYear ? realAlbums : restOfShelf)
     .filter((a) => !genreFilter || a.genre === genreFilter)
+    .filter((a) => !tagFilter || (a.specialTags || []).includes(tagFilter))
     .filter((a) => !pressingYearFilter || (pressingYearFilter === 'unknown' ? !pressYear(a) : String(pressYear(a)) === pressingYearFilter))
     .filter((a) => {
       if (!normalizedSearch) return true
-      const haystack = [a.title, a.artist, a.label, a.catalogNumber, a.pressingCountry, pressYear(a) || '', a.edition].filter(Boolean).join(' ').toLowerCase()
+      const haystack = [a.title, a.artist, a.label, a.catalogNumber, a.pressingCountry, pressYear(a) || '', a.edition, ...(a.specialTags || [])].filter(Boolean).join(' ').toLowerCase()
       return haystack.includes(normalizedSearch)
     })
     .sort(sorters[shelfSort] || sorters.recent)
@@ -693,6 +696,9 @@ function ProfilePage() {
             setPressingYear={setPressingYearFilter}
             pressingYears={shelfPressingYears}
             hasUnconfirmedYear={hasUnconfirmedYear}
+            tag={tagFilter}
+            setTag={setTagFilter}
+            tags={shelfTags}
             shelfView={shelfView}
             setShelfView={setShelfView}
             isOwnProfile={isOwnProfile}

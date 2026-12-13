@@ -18,6 +18,7 @@ export const SORT_OPTIONS = [
 function ShelfToolbar({
   search, setSearch, sort, setSort, genre, setGenre, genres,
   pressingYear, setPressingYear, pressingYears = [], hasUnconfirmedYear = false,
+  tag = '', setTag = () => {}, tags = [],
   shelfView, setShelfView, isOwnProfile, onAddOne, onScan, onImport, onExport, disabled
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
@@ -40,6 +41,12 @@ function ShelfToolbar({
         <option value="">Genre</option>
         {genres.map((g) => <option key={g} value={g}>{g}</option>)}
       </select>
+      {tags.length > 0 && (
+        <select value={tag} onChange={(e) => setTag(e.target.value)} disabled={disabled} className={field} aria-label="Special tag">
+          <option value="">Special tag</option>
+          {tags.map((t) => <option key={t} value={t}>{t}</option>)}
+        </select>
+      )}
       <select value={pressingYear} onChange={(e) => setPressingYear(e.target.value)} disabled={disabled} className={field} aria-label="Pressing year">
         <option value="">Pressing year</option>
         {pressingYears.map((y) => <option key={y} value={String(y)}>{y}</option>)}

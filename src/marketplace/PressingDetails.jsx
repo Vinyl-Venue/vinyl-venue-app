@@ -41,6 +41,7 @@ function PressingDetails({ item, showCondition = true, notesLabel = 'Notes' }) {
     item.format,
     item.pressingCountry && (item.pressingYear ? `${item.pressingCountry} ${item.pressingYear}` : item.pressingCountry)
   ].filter(Boolean)
+  const specialTags = Array.isArray(item.specialTags) ? item.specialTags.filter(Boolean) : []
   const styles = String(item.styles || '').split(',').map((v) => v.trim()).filter(Boolean)
 
   const rows = [
@@ -60,7 +61,7 @@ function PressingDetails({ item, showCondition = true, notesLabel = 'Notes' }) {
   const grades = showCondition && (item.sleeveCondition || item.mediaCondition)
   const hasStatus = item.pressingStatus === 'confirmed' || item.pressingStatus === 'unconfirmed'
   const hasDiscogs = item.discogsReleaseId || item.discogsHave || item.discogsWant
-  if (chips.length === 0 && rows.length === 0 && styles.length === 0 && !hasDiscogs && !hasStatus && !grades && !item.notes) return null
+  if (chips.length === 0 && specialTags.length === 0 && rows.length === 0 && styles.length === 0 && !hasDiscogs && !hasStatus && !grades && !item.notes) return null
 
   return (
     <div className="mt-4 pt-4 border-t border-border font-sans">
@@ -71,6 +72,13 @@ function PressingDetails({ item, showCondition = true, notesLabel = 'Notes' }) {
       <MarkingsCheck item={item} />
       {item.pressingStatus === 'unconfirmed' && (
         <p className="m-0 mb-2 text-[12px] text-text-muted">Pressing not confirmed. The seller couldn&rsquo;t tell which one this is, so check the details before you buy.</p>
+      )}
+      {specialTags.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 mb-2" aria-label="Special pressing tags">
+          {specialTags.map((t) => (
+            <span key={t} className="text-[11px] border border-accent text-accent px-2 py-0.5 rounded-full bg-bg">{t}</span>
+          ))}
+        </div>
       )}
       {chips.length > 0 && (
         <div className="flex flex-wrap gap-1.5 mb-3">

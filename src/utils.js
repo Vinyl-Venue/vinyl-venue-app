@@ -139,6 +139,7 @@ export function rowToListing(row) {
     format: row.format,
     vinylColor: row.vinyl_color,
     edition: row.edition,
+    specialTags: row.special_tags || [],
     pressingYear: row.pressing_year,
     barcode: row.barcode,
     notes: row.notes,

@@ -84,6 +84,14 @@ function ListingTile({ group, onSelectListing, watch, dealFor }) {
               {(extra > 0 || listing.catalogNumber || listing.pressingYear || listing.vinylColor) && (
                 <p className="text-text-faint text-[11px] m-0 mb-1 truncate">{extra > 0 ? `from $${Math.min(...group.items.map((l) => Number(l.listingType === 'auction' ? (l.currentBid ?? l.price) : l.price) || 0)).toFixed(2)} \u00b7 ` : ''}{pressingSummary(listing)}</p>
               )}
+              {Array.isArray(listing.specialTags) && listing.specialTags.length > 0 && (
+                <p className="m-0 mb-1 flex gap-1 flex-wrap">
+                  {listing.specialTags.slice(0, 2).map((t) => (
+                    <span key={t} title={t} className="text-[10px] border border-accent text-accent px-1.5 py-px max-w-full truncate">{t}</span>
+                  ))}
+                  {listing.specialTags.length > 2 && <span className="text-[10px] text-text-muted px-1 py-px">+{listing.specialTags.length - 2}</span>}
+                </p>
+              )}
               {(listing.mediaCondition || listing.sleeveCondition || deal) && (
                 <p className="m-0 mb-1 flex items-center gap-1.5 flex-wrap">
                   <GradeTag listing={listing} />
