@@ -34,6 +34,9 @@ const PrivacyPage = lazy(() => import('./PrivacyPage'))
 const RulesPage = lazy(() => import('./RulesPage'))
 const AdminReportsPage = lazy(() => import('./AdminReportsPage'))
 const AdminErrorsPage = lazy(() => import('./AdminErrorsPage'))
+const EventsPage = lazy(() => import('./events/EventsPage'))
+const EventDashboardPage = lazy(() => import('./events/EventDashboardPage'))
+const EventGuestPage = lazy(() => import('./events/EventGuestPage'))
 
 // Shelf's collection + wishlist management now lives on Profile. This keeps
 // /dashboard alive as a redirect rather than a 404, in case anything (e.g.
@@ -58,6 +61,24 @@ function App() {
           <Route path="/terms" element={<TermsPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/rules" element={<RulesPage />} />
+          {/* Guests open this from a host's link; no account needed. */}
+          <Route path="/e/:token" element={<EventGuestPage />} />
+          <Route
+            path="/events"
+            element={
+              <ProtectedRoute>
+                <EventsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/events/:eventId"
+            element={
+              <ProtectedRoute>
+                <EventDashboardPage />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="/dashboard"
             element={

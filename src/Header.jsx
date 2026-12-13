@@ -19,7 +19,8 @@ import Logo from './Logo'
 const NAV_LINKS = [
   { to: '/marketplace', label: 'Marketplace' },
   { to: '/orders', label: 'Orders', matchPaths: ['/orders', '/purchases', '/trade-offers'] },
-  { to: '/discover', label: 'Discover' }
+  { to: '/discover', label: 'Discover' },
+  { to: '/events', label: 'Events', matchPaths: ['/events'] }
 ]
 
 // Mobile bottom tab bar — four thumb-reachable destinations now that
@@ -29,7 +30,8 @@ const BOTTOM_TABS = [
   { key: 'shelf', label: 'Shelf', icon: ShelfIcon },
   { key: 'marketplace', label: 'Market', to: '/marketplace', icon: MarketplaceIcon },
   { key: 'orders', label: 'Orders', to: '/orders', icon: OrdersIcon, matchPaths: ['/orders', '/purchases', '/trade-offers'] },
-  { key: 'discover', label: 'Discover', to: '/discover', icon: DiscoverIcon }
+  { key: 'discover', label: 'Discover', to: '/discover', icon: DiscoverIcon },
+  { key: 'events', label: 'Events', to: '/events', icon: EventsIcon, matchPaths: ['/events'] }
 ]
 
 function ShelfIcon() {
@@ -66,6 +68,17 @@ function DiscoverIcon() {
     <svg width="19" height="19" viewBox="0 0 20 20" fill="none" aria-hidden="true">
       <circle cx="10" cy="10" r="7.5" stroke="currentColor" strokeWidth="1.4" />
       <path d="M13 7L11 11L7 13L9 9L13 7Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function EventsIcon() {
+  return (
+    <svg width="19" height="19" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <rect x="3" y="4.5" width="14" height="12.5" rx="1.5" stroke="currentColor" strokeWidth="1.4" />
+      <path d="M3 8.5H17" stroke="currentColor" strokeWidth="1.4" />
+      <path d="M7 2.5V6M13 2.5V6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+      <circle cx="10" cy="12.6" r="1.4" fill="currentColor" />
     </svg>
   )
 }
