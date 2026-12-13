@@ -904,20 +904,18 @@ function AddAlbumForm({
           <input type="number" min="1" placeholder="Made" aria-label="Number of copies in the edition" value={editionSize} onChange={(event) => setEditionSize(event.target.value)} className={`${inputClass} w-24`} />
         </div>
       </div>
+      {!editingAlbum && <AcquisitionFields value={acquisition} onChange={setAcquisition} />}
       <button
         type="button"
         onClick={() => setPurchaseOpen(!purchaseOpen)}
         aria-expanded={purchaseOpen}
         className="font-sans text-sm text-text-muted bg-transparent border-0 p-0 mb-2.5 cursor-pointer underline"
       >
-        {purchaseOpen ? 'Hide purchase details and tags' : `Purchase details and tags (optional)${specialTags.length ? ` · ${specialTags.length} tag${specialTags.length === 1 ? '' : 's'}` : ''}`}
+        {purchaseOpen ? 'Hide special pressing tags' : `Special pressing tags (optional)${specialTags.length ? ` · ${specialTags.length} selected` : ''}`}
       </button>
       {purchaseOpen && (
-        <div className="mb-2.5">
-          {!editingAlbum && <AcquisitionFields value={acquisition} onChange={setAcquisition} />}
-          <div className="flex gap-2.5 items-center mb-2.5 flex-wrap">
-            <SpecialTagsInput selectedTags={specialTags} onChange={setSpecialTags} />
-          </div>
+        <div className="flex gap-2.5 items-center mb-2.5 flex-wrap">
+          <SpecialTagsInput selectedTags={specialTags} onChange={setSpecialTags} />
         </div>
       )}
       <div className="flex gap-2.5 items-center mb-2.5 flex-wrap">
