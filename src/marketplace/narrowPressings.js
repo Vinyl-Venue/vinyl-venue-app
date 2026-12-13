@@ -33,8 +33,8 @@ export function labelCandidates(list) {
 const ATTRS = [
   { key: 'country', weight: 1.0, ask: 'Which country is your record from?', hint: 'Look for "Made in…" on the back cover or the centre label.', get: (c) => c.country },
   { key: 'year', weight: 0.95, ask: 'What year is printed on it?', hint: 'Check the ℗ / © year on the back cover or the centre label.', get: (c) => c.yearNum && String(c.yearNum) },
-  { key: 'label', weight: 0.7, ask: 'Which label is it on?', hint: 'Printed on the centre label, and usually on the spine.', get: (c) => c.label },
-  { key: 'catno', weight: 0.6, ask: 'What is the catalog number?', hint: 'On the spine and the centre label.', get: (c) => c.catno }
+  { key: 'label', weight: 0.7, ask: 'Which label is it on?', hint: 'Printed on the centre label, and usually on the spine.', get: (c) => c.label, same: true },
+  { key: 'catno', weight: 0.6, ask: 'What is the catalog number?', hint: 'On the spine and the centre label.', get: (c) => c.catno, same: true }
 ]
 
 function entropy(counts, total) {
@@ -43,14 +43,34 @@ function entropy(counts, total) {
   return h
 }
 
-function groups(cands, get) {
+// Labels and catalogue numbers are typed by many people, so "COC 39108" arrives with different
+// spacing, dashes or hidden characters. Compare them by their letters and digits only.
+const looseKey = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '')
+
+function groups(cands, get, loose = false) {
   const m = new Map()
+  const shown = new Map() // loose key -> { raw spelling -> count }
   for (const c of cands) {
     const v = get(c)
     if (!v) continue
-    m.set(v, (m.get(v) || 0) + 1)
+    const k = loose ? looseKey(v) : v
+    if (!k) continue
+    m.set(k, (m.get(k) || 0) + 1)
+    if (loose) {
+      const spellings = shown.get(k) || new Map()
+      const clean = String(v).replace(/\s+/g, ' ').trim()
+      spellings.set(clean, (spellings.get(clean) || 0) + 1)
+      shown.set(k, spellings)
+    }
   }
-  return m
+  if (!loose) return m
+  // Show the most common spelling of each.
+  const out = new Map()
+  for (const [k, n] of m) {
+    const best = [...shown.get(k).entries()].sort((a, b) => b[1] - a[1])[0][0]
+    out.set(best, n)
+  }
+  return out
 }
 
 // Picks the question that splits the remaining candidates most evenly,
@@ -65,7 +85,7 @@ export function bestQuestion(cands, skipped = new Set()) {
     if (!best || score > best.score) best = { key, ask, hint, options, score, ...extra }
   }
   for (const a of ATTRS) {
-    const g = groups(cands, a.get)
+    const g = groups(cands, a.get, !!a.same)
     const options = [...g.entries()].map(([value, count]) => ({ value, count })).sort((x, y) => y.count - x.count)
     consider(a.key, a.weight, a.ask, a.hint, options)
   }
@@ -88,7 +108,7 @@ export function applyAnswer(cands, question, value) {
     return cands.filter((c) => (value === 'yes') === c.tokens.has(question.flag))
   }
   const a = ATTRS.find((x) => x.key === question.key)
-  return cands.filter((c) => a.get(c) === value)
+  return cands.filter((c) => (a.same ? looseKey(a.get(c)) === looseKey(value) : a.get(c) === value))
 }
 
 // ---------- Look-alikes ----------
