@@ -5,6 +5,7 @@ import { useAuth } from './AuthContext'
 
 const TYPE_ICONS = {
   wishlist_match: '💿',
+  event_response: '🎧',
   want_match: '🎯',
   want_expiring: '⏳',
   want_expired: '⌛',
@@ -116,6 +117,19 @@ function NotificationBell() {
       return (
         <Link
           to={`/profile/${n.from_user_id}/marketplace?listing=${n.listing_id}`}
+          onClick={() => markAsRead(n.id)}
+          className={rowClass}
+        >
+          {content}
+        </Link>
+      )
+    }
+
+    // A guest answered (or updated) an event request: open that event's dashboard.
+    if (n.type === 'event_response' && n.event_id) {
+      return (
+        <Link
+          to={`/events/${n.event_id}`}
           onClick={() => markAsRead(n.id)}
           className={rowClass}
         >

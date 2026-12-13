@@ -76,9 +76,9 @@ function EventDashboardPage() {
   const guestsById = useMemo(() => new Map(guests.map((g) => [g.id, g])), [guests])
   const shelfById = useMemo(() => new Map(shelf.map((a) => [a.id, a])), [shelf])
   const tally = useMemo(() => tallyPicks(picks, guestsById), [picks, guestsById])
-  const crowd = useMemo(() => crowdProfile(tally.albums, shelfById), [tally, shelfById])
-  const suggestions = useMemo(() => suggestMore(tally.albums, tally.songs, shelf, 8), [tally, shelf])
-  const order = useMemo(() => runningOrder(tally.albums, shelfById), [tally, shelfById])
+  const crowd = useMemo(() => crowdProfile([...tally.albums, ...tally.sides], shelfById), [tally, shelfById])
+  const suggestions = useMemo(() => suggestMore(tally.albums, tally.songs, shelf, 8, tally.sides), [tally, shelf])
+  const order = useMemo(() => runningOrder(tally.albums, shelfById, tally.sides), [tally, shelfById])
 
   function flash(msg) {
     setNotice(msg)
@@ -94,6 +94,16 @@ function EventDashboardPage() {
     const next = !ev.is_open
     const { error } = await supabase.from('events').update({ is_open: next }).eq('id', ev.id)
     if (!error) setEv({ ...ev, is_open: next })
+  }
+
+  async function handleEditExpected() {
+    const raw = window.prompt('How many guests did you invite? (leave empty to clear)', ev.expected_guests ? String(ev.expected_guests) : '')
+    if (raw === null) return
+    const n = raw.trim() === '' ? null : parseInt(raw, 10)
+    if (n !== null && (!Number.isFinite(n) || n < 1 || n > 500)) { flash('Enter a number from 1 to 500'); return }
+    const { error } = await supabase.from('events').update({ expected_guests: n }).eq('id', ev.id)
+    if (error) { flash('Could not save that'); return }
+    setEv({ ...ev, expected_guests: n })
   }
 
   async function handleDeleteEvent() {
@@ -151,9 +161,7 @@ function EventDashboardPage() {
         <h2 className="font-serif italic text-3xl m-0 mt-2">{ev.title}</h2>
         <p className="font-sans text-sm text-text-muted m-0 mt-1">
           {dateLabel ? `${dateLabel} · ` : ''}
-          {ev.album_picks_per_guest > 0 ? `${ev.album_picks_per_guest} album${ev.album_picks_per_guest === 1 ? '' : 's'}` : ''}
-          {ev.album_picks_per_guest > 0 && ev.song_picks_per_guest > 0 ? ' + ' : ''}
-          {ev.song_picks_per_guest > 0 ? `${ev.song_picks_per_guest} song${ev.song_picks_per_guest === 1 ? '' : 's'}` : ''} per guest
+          {ev.picks_per_guest} pick{ev.picks_per_guest === 1 ? '' : 's'} per guest ({[ev.allow_albums && 'albums', ev.allow_sides && 'sides', ev.allow_songs && 'songs'].filter(Boolean).join(', ')})
         </p>
 
         <div className="flex flex-wrap items-center gap-2 mt-4">
@@ -168,7 +176,18 @@ function EventDashboardPage() {
         <p className="font-sans text-xs text-text-faint mt-2 mb-0 break-all">{eventUrl(ev.token)}</p>
         {!ev.is_open && <p className="font-sans text-xs text-[#d97757] mt-2 mb-0">Requests are closed. Guests who open the link will see a thank-you note.</p>}
 
-        <SectionTitle aside={`${guests.length} ${guests.length === 1 ? 'guest' : 'guests'}`}>Responses</SectionTitle>
+        <SectionTitle aside={ev.expected_guests ? `${guests.length}/${ev.expected_guests} guests responded` : `${guests.length} ${guests.length === 1 ? 'guest' : 'guests'}`}>Responses</SectionTitle>
+        {ev.expected_guests ? (
+          <div className="mb-3">
+            <div className="h-1.5 bg-border rounded-full overflow-hidden">
+              <div className="h-full bg-accent" style={{ width: `${Math.min(100, Math.round((guests.length / ev.expected_guests) * 100))}%` }} />
+            </div>
+          </div>
+        ) : null}
+        <button onClick={handleEditExpected}
+          className="bg-transparent border-0 p-0 mb-3 font-sans text-xs text-text-muted underline cursor-pointer">
+          {ev.expected_guests ? 'Change guests invited' : 'Set how many guests you invited'}
+        </button>
         {guests.length === 0 ? (
           <p className="font-sans text-sm text-text-muted">No one has responded yet. Share the link and check back. This page updates when you return to it.</p>
         ) : (
@@ -183,7 +202,7 @@ function EventDashboardPage() {
                       className="text-[10px] uppercase tracking-wider text-text-faint bg-transparent border-0 cursor-pointer hover:text-accent">Remove</button>
                   </div>
                   <div className="font-sans text-xs text-text-muted mt-1 leading-relaxed">
-                    {mine.map((p) => (p.track_title ? `"${p.track_title}" (${p.album_artist})` : `${p.album_title} (${p.album_artist})`)).join(' · ')}
+                    {mine.map((p) => (p.kind === 'side' ? `${p.album_title} · Side ${p.side} (${p.album_artist})` : p.track_title ? `"${p.track_title}" (${p.album_artist})` : `${p.album_title} (${p.album_artist})`)).join(' · ')}
                   </div>
                 </div>
               )
@@ -216,6 +235,24 @@ function EventDashboardPage() {
                         <div className="font-sans text-xs text-text-muted truncate">{a.artist} · {a.guests.join(', ')}</div>
                       </div>
                       <Votes n={a.votes} />
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {tally.sides.length > 0 && (
+              <>
+                <SectionTitle aside={`${tally.sides.length} requested`}>Most requested sides</SectionTitle>
+                <div className="flex flex-col gap-2">
+                  {tally.sides.map((s) => (
+                    <div key={s.key} className="flex items-center gap-3 bg-surface border border-border rounded px-3 py-2.5">
+                      <Thumb url={s.imageUrl} title={s.albumTitle} />
+                      <div className="flex-1 min-w-0">
+                        <div className="font-sans text-sm text-text truncate">{s.albumTitle} · Side {s.side}</div>
+                        <div className="font-sans text-xs text-text-muted truncate">{s.artist} · {s.guests.join(', ')}</div>
+                      </div>
+                      <Votes n={s.votes} />
                     </div>
                   ))}
                 </div>
@@ -280,7 +317,7 @@ function EventDashboardPage() {
                     const yr = s ? (s.pressing_year || s.year) : null
                     return (
                       <li key={a.key}>
-                        <strong className="font-medium">{a.title}</strong> <span className="text-text-muted">{a.artist}{yr ? `, ${yr}` : ''}</span>
+                        <strong className="font-medium">{a.title}</strong>{a.sideLabel ? <strong className="font-medium">, {a.sideLabel}</strong> : null} <span className="text-text-muted">{a.artist}{yr ? `, ${yr}` : ''}</span>
                         {a.votes >= 2 && <span className="text-accent text-xs ml-2">crowd favourite</span>}
                       </li>
                     )
@@ -295,9 +332,10 @@ function EventDashboardPage() {
                 </p>
                 <div className="flex flex-col gap-1.5 mb-4">
                   {[...tally.songs.map((s) => ({ key: s.key, artist: s.artist, title: s.title })),
+                    ...tally.sides.map((x) => ({ key: x.key, artist: x.artist, title: x.albumTitle, side: x.side })),
                     ...tally.albums.map((a) => ({ key: a.key, artist: a.artist, title: a.title, album: true }))].map((r) => (
                     <div key={r.key} className="flex items-center gap-3 font-sans text-sm">
-                      <span className="flex-1 min-w-0 truncate text-text">{r.title}{r.album ? ' (album)' : ''} <span className="text-text-muted">{r.artist}</span></span>
+                      <span className="flex-1 min-w-0 truncate text-text">{r.title}{r.album ? ' (album)' : ''}{r.side ? ` (Side ${r.side})` : ''} <span className="text-text-muted">{r.artist}</span></span>
                       <a href={spotifySearchUrl(r.artist, r.title)} target="_blank" rel="noopener noreferrer" className="text-xs text-accent">Spotify</a>
                       <a href={appleMusicSearchUrl(r.artist, r.title)} target="_blank" rel="noopener noreferrer" className="text-xs text-accent">Apple Music</a>
                     </div>

@@ -19,15 +19,31 @@ function pickAlbumKey(p) {
   return p.album_id != null ? `id:${p.album_id}` : `t:${normKey(p.album_title)}|${normKey(p.album_artist)}`
 }
 
-// Picks are rows from event_picks (track_title null = whole album, set = one song).
+function pickKind(p) {
+  if (p.kind === 'side' || p.kind === 'song' || p.kind === 'album') return p.kind
+  return p.track_title ? 'song' : 'album'
+}
+
+// Picks are rows from event_picks: kind 'album' (whole album), 'side' (one side, letter in `side`) or 'song'.
 export function tallyPicks(picks, guestsById) {
   const albums = new Map()
   const songs = new Map()
+  const sides = new Map()
   for (const p of picks) {
     const guest = guestsById.get(p.guest_id)
     const guestName = guest ? guest.guest_name : 'Guest'
     const key = pickAlbumKey(p)
-    if (p.track_title) {
+    const kind = pickKind(p)
+    if (kind === 'side') {
+      const sk = `${key}|side|${String(p.side || '').toUpperCase()}`
+      const row = sides.get(sk) || {
+        key: sk, albumKey: key, albumId: p.album_id, side: String(p.side || '').toUpperCase(),
+        albumTitle: p.album_title, artist: p.album_artist, imageUrl: p.image_url, votes: 0, guests: [], first: p.created_at
+      }
+      row.votes += 1
+      row.guests.push(guestName)
+      sides.set(sk, row)
+    } else if (kind === 'song') {
       const sk = `${key}|${normKey(p.track_title)}`
       const row = songs.get(sk) || {
         key: sk, albumKey: key, albumId: p.album_id, title: p.track_title,
@@ -49,6 +65,7 @@ export function tallyPicks(picks, guestsById) {
   const byVotes = (a, b) => b.votes - a.votes || String(a.first).localeCompare(String(b.first))
   return {
     albums: [...albums.values()].sort(byVotes),
+    sides: [...sides.values()].sort(byVotes),
     songs: [...songs.values()].sort(byVotes)
   }
 }
@@ -71,16 +88,19 @@ export function crowdProfile(requestedAlbums, shelfById) {
 
 // Albums from the host's shelf nobody asked for, ranked by how close they are to what guests did ask for.
 // Each suggestion carries a plain-English reason.
-export function suggestMore(requestedAlbums, requestedSongs, shelf, limit = 8) {
-  if (!requestedAlbums.length && !requestedSongs.length) return []
+export function suggestMore(requestedAlbums, requestedSongs, shelf, limit = 8, requestedSides = []) {
+  if (!requestedAlbums.length && !requestedSongs.length && !requestedSides.length) return []
   const shelfById = new Map(shelf.map((a) => [a.id, a]))
   const picked = new Set(requestedAlbums.map((r) => r.albumId).filter((x) => x != null))
   for (const s of requestedSongs) if (s.albumId != null) picked.add(s.albumId)
+  for (const s of requestedSides) if (s.albumId != null) picked.add(s.albumId)
 
   // Treat every requested song as half a vote for its album so song-only guests still shape suggestions.
   const seeds = new Map()
   for (const r of requestedAlbums) if (r.albumId != null) seeds.set(r.albumId, (seeds.get(r.albumId) || 0) + r.votes)
   for (const s of requestedSongs) if (s.albumId != null) seeds.set(s.albumId, (seeds.get(s.albumId) || 0) + s.votes * 0.5)
+  // A requested side counts for three quarters of a vote for its album.
+  for (const s of requestedSides) if (s.albumId != null) seeds.set(s.albumId, (seeds.get(s.albumId) || 0) + s.votes * 0.75)
 
   const out = []
   for (const cand of shelf) {
@@ -121,9 +141,14 @@ export function suggestMore(requestedAlbums, requestedSongs, shelf, limit = 8) {
 }
 
 // Order the night: crowd favourites first, then a gentle walk through the decades so it flows.
-export function runningOrder(requestedAlbums, shelfById) {
-  const favourites = requestedAlbums.filter((r) => r.votes >= 2)
-  const rest = requestedAlbums.filter((r) => r.votes < 2)
+export function runningOrder(requestedAlbums, shelfById, requestedSides = []) {
+  // A side is a record to pull too, so it sits in the order beside whole albums, tagged with its side.
+  const all = [
+    ...requestedAlbums,
+    ...requestedSides.map((s) => ({ ...s, title: s.albumTitle, sideLabel: `Side ${s.side}` }))
+  ]
+  const favourites = all.filter((r) => r.votes >= 2)
+  const rest = all.filter((r) => r.votes < 2)
   const byYear = (a, b) => {
     const ya = a.albumId != null && shelfById.get(a.albumId) ? albumYear(shelfById.get(a.albumId)) : 9999
     const yb = b.albumId != null && shelfById.get(b.albumId) ? albumYear(shelfById.get(b.albumId)) : 9999
@@ -146,6 +171,19 @@ export function playlistAsText({ title, tally, shelfById, suggestions }) {
   if (tally.songs.length) {
     lines.push('Requested songs')
     tally.songs.forEach((s, i) => lines.push(`${i + 1}. ${s.artist} - ${s.title}${s.votes > 1 ? ` (${s.votes} requests)` : ''}`))
+    lines.push('')
+  }
+  if (tally.sides && tally.sides.length) {
+    lines.push('Requested sides')
+    tally.sides.forEach((s, i) => {
+      lines.push(`${i + 1}. ${s.artist} - ${s.albumTitle}, Side ${s.side}${s.votes > 1 ? ` (${s.votes} requests)` : ''}`)
+      const shelf = s.albumId != null ? shelfById.get(s.albumId) : null
+      if (shelf && Array.isArray(shelf.tracklist)) {
+        shelf.tracklist
+          .filter((t) => String(t.position || '').trim().toUpperCase().startsWith(s.side))
+          .forEach((t) => lines.push(`  ${t.position ? `${t.position} ` : ''}${t.title}`))
+      }
+    })
     lines.push('')
   }
   if (tally.albums.length) {

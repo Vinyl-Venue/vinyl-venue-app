@@ -7,19 +7,31 @@ import { shareEventLink } from './eventLinks'
 
 const inputClass = 'bg-surface border border-border text-text px-3 py-2.5 rounded font-sans text-sm w-full'
 
-function Stepper({ label, hint, value, onChange }) {
+function Stepper({ label, hint, value, onChange, min = 0, max = 20 }) {
   return (
     <div>
       <div className="font-sans text-xs uppercase tracking-wider text-text-muted mb-1">{label}</div>
       <div className="flex items-center gap-3">
-        <button type="button" aria-label={`Fewer ${label}`} onClick={() => onChange(Math.max(0, value - 1))}
+        <button type="button" aria-label={`Fewer ${label}`} onClick={() => onChange(Math.max(min, value - 1))}
           className="w-9 h-9 rounded border border-border bg-surface text-text text-lg cursor-pointer">−</button>
         <span className="font-sans text-lg w-8 text-center">{value}</span>
-        <button type="button" aria-label={`More ${label}`} onClick={() => onChange(Math.min(20, value + 1))}
+        <button type="button" aria-label={`More ${label}`} onClick={() => onChange(Math.min(max, value + 1))}
           className="w-9 h-9 rounded border border-border bg-surface text-text text-lg cursor-pointer">+</button>
       </div>
       {hint && <div className="font-sans text-xs text-text-faint mt-1">{hint}</div>}
     </div>
+  )
+}
+
+function KindToggle({ label, hint, on, onChange }) {
+  return (
+    <label className="flex items-start gap-3 cursor-pointer">
+      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} className="mt-1 accent-[#D62828]" />
+      <span>
+        <span className="font-sans text-sm text-text block">{label}</span>
+        <span className="font-sans text-xs text-text-faint block">{hint}</span>
+      </span>
+    </label>
   )
 }
 
@@ -32,8 +44,11 @@ function EventsPage() {
   const [title, setTitle] = useState('')
   const [date, setDate] = useState('')
   const [note, setNote] = useState('')
-  const [albumPicks, setAlbumPicks] = useState(3)
-  const [songPicks, setSongPicks] = useState(0)
+  const [picksPerGuest, setPicksPerGuest] = useState(3)
+  const [allowAlbums, setAllowAlbums] = useState(true)
+  const [allowSides, setAllowSides] = useState(true)
+  const [allowSongs, setAllowSongs] = useState(true)
+  const [expected, setExpected] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [copiedId, setCopiedId] = useState(null)
@@ -41,7 +56,7 @@ function EventsPage() {
   const load = useCallback(async () => {
     const { data } = await supabase
       .from('events')
-      .select('id, title, event_date, token, is_open, album_picks_per_guest, song_picks_per_guest, created_at, event_guests(count)')
+      .select('id, title, event_date, token, is_open, picks_per_guest, expected_guests, created_at, event_guests(count)')
       .eq('host_id', user.id)
       .order('created_at', { ascending: false })
     setEvents(data || [])
@@ -54,7 +69,9 @@ function EventsPage() {
     e.preventDefault()
     setError('')
     if (!title.trim()) { setError('Give your event a name.'); return }
-    if (albumPicks + songPicks === 0) { setError('Let each guest pick at least one album or song.'); return }
+    if (!allowAlbums && !allowSides && !allowSongs) { setError('Allow at least one kind of pick.'); return }
+    const exp = expected.trim() === '' ? null : parseInt(expected, 10)
+    if (exp !== null && (!Number.isFinite(exp) || exp < 1 || exp > 500)) { setError('Guests invited should be a number from 1 to 500.'); return }
     setSaving(true)
     const { data, error: err } = await supabase
       .from('events')
@@ -63,8 +80,11 @@ function EventsPage() {
         title: title.trim(),
         event_date: date ? new Date(date).toISOString() : null,
         note: note.trim() || null,
-        album_picks_per_guest: albumPicks,
-        song_picks_per_guest: songPicks
+        picks_per_guest: picksPerGuest,
+        allow_albums: allowAlbums,
+        allow_sides: allowSides,
+        allow_songs: allowSongs,
+        expected_guests: exp
       })
       .select('id')
       .single()
@@ -108,9 +128,20 @@ function EventsPage() {
             </div>
             <textarea className={`${inputClass} min-h-[72px]`} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500}
               placeholder="A note for your guests (optional)" aria-label="Note for guests" />
-            <div className="flex gap-8 flex-wrap">
-              <Stepper label="Albums per guest" value={albumPicks} onChange={setAlbumPicks} />
-              <Stepper label="Songs per guest" value={songPicks} onChange={setSongPicks} hint="Songs come from album track listings" />
+            <div className="flex gap-8 flex-wrap items-start">
+              <Stepper label="Picks per guest" value={picksPerGuest} min={1} onChange={setPicksPerGuest} hint="Each pick can be an album, a side or a song" />
+              <div>
+                <label className="font-sans text-xs uppercase tracking-wider text-text-muted block mb-1" htmlFor="ev-expected">Guests invited (optional)</label>
+                <input id="ev-expected" type="number" inputMode="numeric" min="1" max="500" className={`${inputClass} !w-28`}
+                  value={expected} onChange={(e) => setExpected(e.target.value)} placeholder="e.g. 5" />
+                <div className="font-sans text-xs text-text-faint mt-1">Shows “3/5 responded”</div>
+              </div>
+            </div>
+            <div className="flex flex-col gap-3">
+              <div className="font-sans text-xs uppercase tracking-wider text-text-muted">What guests can pick</div>
+              <KindToggle label="Whole albums" hint="Play an album start to finish" on={allowAlbums} onChange={setAllowAlbums} />
+              <KindToggle label="Sides" hint="Side A or Side B of an album" on={allowSides} onChange={setAllowSides} />
+              <KindToggle label="Single songs" hint="Songs come from album track listings" on={allowSongs} onChange={setAllowSongs} />
             </div>
             {error && <p className="m-0 font-sans text-sm text-[#d97757]">{error}</p>}
             <div className="flex gap-3">
@@ -143,7 +174,7 @@ function EventsPage() {
                     <div className="font-serif italic text-lg truncate">{ev.title}</div>
                     <div className="font-sans text-xs text-text-muted">
                       {ev.event_date ? `${new Date(ev.event_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ` : ''}
-                      {guests} {guests === 1 ? 'guest has' : 'guests have'} responded{ev.is_open ? '' : ' · closed'}
+                      {ev.expected_guests ? `${guests}/${ev.expected_guests} guests responded` : `${guests} ${guests === 1 ? 'guest has' : 'guests have'} responded`}{ev.is_open ? '' : ' · closed'}
                     </div>
                   </Link>
                   <button onClick={() => handleShare(ev)}

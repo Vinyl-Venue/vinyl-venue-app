@@ -160,12 +160,14 @@ function PressingFinder({ candidates, onPick, onCantTell, loadingId, barcode, en
         {remaining.length === 1 ? 'One pressing left' : `${remaining.length} possible pressing${remaining.length === 1 ? '' : 's'}`}
       </p>
 
-      {total != null && total > candidates.length && (
+      {((total != null && total > candidates.length) || onLoadMore) && (
         <p className="m-0 mb-2 text-[12px] text-text-muted">
-          Loaded {candidates.length} of the {total} pressings Discogs lists for this album.{' '}
+          {total != null && total > candidates.length
+            ? `Loaded ${candidates.length} of the ${total} pressings Discogs lists for this album. `
+            : 'Not seeing yours? '}
           {onLoadMore && (
             <button type="button" onClick={onLoadMore} className="text-accent bg-transparent border-0 p-0 underline cursor-pointer text-[12px]">
-              Look for ones matching what I typed
+              Search Discogs for ones matching what I typed
             </button>
           )}
         </p>

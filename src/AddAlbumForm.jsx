@@ -209,16 +209,43 @@ function AddAlbumForm({
     return { label: label.trim(), country: pressingCountry.trim(), released: pressingYear ? String(pressingYear).trim() : '' }
   }
 
+  // Discogs does not always file every pressing under the album's main listing (a special
+  // audiophile reissue such as a Mobile Fidelity one often sits apart), so when a label or
+  // catalogue number has been typed, also search Discogs directly for it and merge what it finds.
+  async function searchTypedPressings() {
+    const lab = label.trim()
+    const cat = catalogNumber.trim()
+    if (!lab && !cat) return []
+    const t = (title || pickedTitle || '').trim()
+    const a = (artist || pickedArtist || '').trim()
+    if (!t && !a) return []
+    let { results } = await discogsSearch(t, a, { label: lab, catno: cat, format: discogsFormat })
+    if ((!results || results.length === 0) && lab) {
+      // Discogs' label filter wants the exact label name; a looser text search copes with "mobile fidelity".
+      const loose = await discogsSearch(t, a, { q: lab, format: discogsFormat })
+      results = loose.results || []
+    }
+    return (results || []).map((r) => ({ ...r, barcodeMatch: false }))
+  }
+
+  function mergeVersions(cur, more) {
+    const have = new Set(cur.map((v) => v.id))
+    const fresh = more.filter((v) => !have.has(v.id))
+    return fresh.length ? [...cur, ...fresh] : cur
+  }
+
   // Pulls the pressings the typed label / country / year point to, and merges them in.
   async function handleLoadMore() {
-    if (!albumHint?.masterId) return
-    const { versions: more, total } = await discogsVersions(albumHint.masterId, discogsFormat, { ...typedFilters(), skipBase: true })
-    if (!more || more.length === 0) return
-    setVersions((cur) => {
-      const have = new Set(cur.map((v) => v.id))
-      return [...cur, ...more.filter((v) => !have.has(v.id)).map((v) => ({ ...v, barcodeMatch: false }))]
-    })
-    if (total) setVersionsTotal((t) => Math.max(t || 0, total))
+    const [fromMaster, fromSearch] = await Promise.all([
+      albumHint?.masterId
+        ? discogsVersions(albumHint.masterId, discogsFormat, { ...typedFilters(), skipBase: true })
+        : Promise.resolve({ versions: [], total: 0 }),
+      searchTypedPressings()
+    ])
+    const more = [...(fromMaster.versions || []).map((v) => ({ ...v, barcodeMatch: false })), ...fromSearch]
+    if (more.length === 0) return
+    setVersions((cur) => mergeVersions(cur, more))
+    if (fromMaster.total) setVersionsTotal((t) => Math.max(t || 0, fromMaster.total))
   }
 
   async function loadVersions(results, tagBarcodeMatches) {
@@ -229,6 +256,7 @@ function AddAlbumForm({
     const matched = new Set(results.map((r) => r.id))
     setVersions(all.map((v) => ({ ...v, barcodeMatch: tagBarcodeMatches && matched.has(v.id) })))
     setAlbumHint({ masterId: masterIds[0], name: results[0]?.title || '' })
+    searchTypedPressings().then((extra) => { if (extra.length) setVersions((cur) => mergeVersions(cur, extra)) })
     return all.filter((v) => !matched.has(v.id)).length
   }
 
@@ -256,6 +284,7 @@ function AddAlbumForm({
     }
     setVersions(all.map((v) => ({ ...v, barcodeMatch: false })))
     setAlbumHint({ masterId: item.masterId, name: `${item.artist} - ${item.title}` })
+    searchTypedPressings().then((extra) => { if (extra.length) setVersions((cur) => mergeVersions(cur, extra)) })
     setScanNote(`${total && total > all.length ? `${all.length} of ${total}` : all.length} pressing${all.length === 1 ? '' : 's'} of this album loaded. Answer the questions below to pick yours.`)
   }
 
@@ -675,7 +704,7 @@ function AddAlbumForm({
           barcode={barcode}
           total={versionsTotal}
           entered={{ label, catno: catalogNumber, country: pressingCountry, year: pressingYear, edition, runout: deadwax || matrixNumber }}
-          onLoadMore={(label.trim() || pressingCountry.trim() || pressingYear) ? handleLoadMore : null}
+          onLoadMore={(label.trim() || catalogNumber.trim() || pressingCountry.trim() || pressingYear) ? handleLoadMore : null}
           loadingId={discogsLoadingId}
           onPick={handleSelectRelease}
           onCantTell={handleCantTell}
@@ -808,4 +837,4 @@ function AddAlbumForm({
   )
 }
 
-export default AddAlbumForm
+export default AddAlbumForm
