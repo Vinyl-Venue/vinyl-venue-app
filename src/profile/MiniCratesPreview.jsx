@@ -112,7 +112,7 @@ function MiniCratesPreview({ userId, isOwnProfile, onViewAll, onOpenAlbum, reloa
   return (
     <>
       {heading}
-      <div className="lg:col-start-2 lg:row-start-2 lg:self-start grid grid-cols-2 gap-x-3 gap-y-5 content-start">
+      <div className="lg:col-start-2 lg:row-start-2 lg:self-start grid grid-cols-1 gap-y-5 content-start">
         {crates.slice(0, 6).map((crate) => (
           <div key={crate.id} className="flex flex-col gap-2 min-w-0">
             <div className="flex gap-1 overflow-x-auto pb-1.5 [scrollbar-width:thin]">
