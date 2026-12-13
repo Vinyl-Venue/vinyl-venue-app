@@ -178,16 +178,32 @@ const labelNorm = (s) => LABEL_ALIASES.reduce((t, [re, to]) => t.replace(re, to)
 const LABEL_STOP = new Set(['records', 'record', 'label', 'music', 'recordings', 'sound', 'productions', 'company'])
 const labelWords = (s) => String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !LABEL_STOP.has(w))
 
-// True when two label names plausibly refer to the same label ("Mobile Fidelity Sound Lab" and
-// "Mobile Fidelity", or MFSL). A pressing listing several labels matches if any of them does.
-export function labelsAgree(entered, candidate) {
+// Discogs lists only the first label of a release, and reissue series are often filed under the
+// ORIGINAL label (a Mobile Fidelity pressing of a Rolling Stones album shows "Rolling Stones Records"
+// with the catalogue number "MFSL 1-087"). So the catalogue prefix counts as evidence of the label:
+// "Mobile Fidelity Sound Lab" has the initials MFSL.
+function labelInitials(label) {
+  return String(label || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map((w) => w[0]).join('')
+}
+
+// True/false when two label names plausibly are / are not the same label; null when it can't be told.
+// A pressing matches when its label agrees ("Mobile Fidelity Sound Lab" ~ "Mobile Fidelity" ~ MFSL),
+// when any of several listed labels agrees, or when its catalogue number starts with the typed label's initials.
+export function labelsAgree(entered, candidate, candidateCatno = '') {
   const e = labelNorm(entered)
-  if (e.length < 3 || !candidate) return null
+  if (e.length < 3) return null
+  const initials = labelInitials(entered)
+  const cat = nz(candidateCatno)
+  if (initials.length >= 3 && cat.startsWith(initials)) return true
+  const typed = nz(entered)
+  if (typed.length >= 3 && typed.length <= 5 && cat.startsWith(typed)) return true
+  if (!candidate) return null
   const parts = String(candidate).split(/[,/&]| and /i).map((p) => p.trim()).filter(Boolean)
+  const ew = labelWords(entered)
   for (const part of [String(candidate), ...parts]) {
     const c = labelNorm(part)
-    if (c && (c.includes(e) || e.includes(c))) return true
-    const ew = labelWords(entered)
+    // A one- or two-letter fragment (from splitting "A&M") must not match everything.
+    if (c && (c.includes(e) || (c.length >= 4 && e.includes(c)))) return true
     const cw = new Set(labelWords(part))
     if (ew.some((w) => cw.has(w))) return true
   }
@@ -202,7 +218,7 @@ export function mismatchesEntered(c, entered) {
   const out = []
   if (!entered) return out
   if (nz(entered.catno) && c.catno && !catnoMatch(entered.catno, c.catno)) out.push('catalogue no.')
-  if (labelsAgree(entered.label, c.label) === false) out.push('label')
+  if (labelsAgree(entered.label, c.label, c.catno) === false) out.push('label')
   const ek = countryKey(entered.country)
   if (ek && c.country) {
     const tokens = String(c.country).split(/[^A-Za-z0-9]+/).filter(Boolean).map(countryKey)
