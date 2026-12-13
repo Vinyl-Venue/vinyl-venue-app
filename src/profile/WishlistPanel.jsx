@@ -76,7 +76,7 @@ function WishlistPanel({ isOwnProfile, wishlist, requests = null }) {
         <div className="mb-4 pb-4 border-b border-border">
           <div className="flex items-center gap-2.5 mb-3 text-text-muted text-sm">
             <label>Rank:</label>
-            <select value={wishlistRank} onChange={(e) => setWishlistRank(e.target.value)} className="bg-bg border border-border text-text px-2.5 py-1.5 rounded text-sm">
+            <select value={wishlistRank} onChange={(e) => setWishlistRank(e.target.value)} className={`bg-bg border text-text px-2.5 py-1.5 rounded text-sm ${wishlistRank === '' ? 'border-accent' : 'border-border'}`}>
               <option value="">Choose a rank</option>
               {availableRanks.map((r) => <option key={r} value={r}>#{r}</option>)}
             </select>
@@ -88,7 +88,13 @@ function WishlistPanel({ isOwnProfile, wishlist, requests = null }) {
             </button>
           </div>
           <AddAlbumForm
-            onAddAlbum={(item) => { handleAddWishlistItem(item); setShowAddToWishlist(false) }}
+            onAddAlbum={async (item) => {
+              const result = await handleAddWishlistItem(item)
+              // Close only when it really saved; a missing rank leaves the form as it is.
+              if (result && result.ok === false) return result
+              setShowAddToWishlist(false)
+              return result
+            }}
             onUpdateAlbum={() => {}}
             editingAlbum={null}
             onCancelEdit={() => {}}

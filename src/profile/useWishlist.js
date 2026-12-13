@@ -54,8 +54,8 @@ export function useWishlist({ viewerId, profileUserId, isOwnProfile }) {
 
   async function addWishlistItem(newItem) {
     if (wishlistRank === '') {
-      alert('Please choose a rank before adding to your wishlist.')
-      return
+      // Returned, not alerted: the form keeps everything typed and shows this message under the Add button.
+      return { ok: false, error: 'you have not chosen a rank yet. Pick one in the Rank menu at the top of this form, then press Add again.' }
     }
 
     const uploadedUrl = await uploadAlbumCover(newItem.imageFile, viewerId)
@@ -76,11 +76,12 @@ export function useWishlist({ viewerId, profileUserId, isOwnProfile }) {
 
     if (error) {
       console.error('Error adding wishlist item:', error.message)
-      return
+      return { ok: false, error: 'Could not add it: ' + error.message }
     }
 
     setWishlistRank('')
     loadOwnWishlist()
+    return { ok: true }
   }
 
   // Removing an item closes the gap: everything ranked below it moves up one.
