@@ -173,6 +173,27 @@ const COUNTRY_ALIASES = {
 }
 const countryKey = (s) => { const k = nz(s); return COUNTRY_ALIASES[k] || k }
 
+const LABEL_ALIASES = [[/mfsl|mofi/g, 'mobilefidelitysoundlab']]
+const labelNorm = (s) => LABEL_ALIASES.reduce((t, [re, to]) => t.replace(re, to), nz(s))
+const LABEL_STOP = new Set(['records', 'record', 'label', 'music', 'recordings', 'sound', 'productions', 'company'])
+const labelWords = (s) => String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !LABEL_STOP.has(w))
+
+// True when two label names plausibly refer to the same label ("Mobile Fidelity Sound Lab" and
+// "Mobile Fidelity", or MFSL). A pressing listing several labels matches if any of them does.
+export function labelsAgree(entered, candidate) {
+  const e = labelNorm(entered)
+  if (e.length < 3 || !candidate) return null
+  const parts = String(candidate).split(/[,/&]| and /i).map((p) => p.trim()).filter(Boolean)
+  for (const part of [String(candidate), ...parts]) {
+    const c = labelNorm(part)
+    if (c && (c.includes(e) || e.includes(c))) return true
+    const ew = labelWords(entered)
+    const cw = new Set(labelWords(part))
+    if (ew.some((w) => cw.has(w))) return true
+  }
+  return false
+}
+
 // Which of the facts the collector typed this pressing contradicts. Only things that are
 // facts printed on the record count: catalogue number, country and pressing year.
 // A pressing that does not list a value is never counted against (Discogs data is patchy), and
@@ -181,6 +202,7 @@ export function mismatchesEntered(c, entered) {
   const out = []
   if (!entered) return out
   if (nz(entered.catno) && c.catno && !catnoMatch(entered.catno, c.catno)) out.push('catalogue no.')
+  if (labelsAgree(entered.label, c.label) === false) out.push('label')
   const ek = countryKey(entered.country)
   if (ek && c.country) {
     const tokens = String(c.country).split(/[^A-Za-z0-9]+/).filter(Boolean).map(countryKey)
@@ -193,7 +215,7 @@ export function mismatchesEntered(c, entered) {
 
 export function hasFactsEntered(entered) {
   if (!entered) return false
-  return !!(nz(entered.catno) || nz(entered.country) || parseInt(String(entered.year || '').slice(0, 4), 10))
+  return !!(nz(entered.catno) || nz(entered.label).length >= 3 || nz(entered.country) || parseInt(String(entered.year || '').slice(0, 4), 10))
 }
 
 // How well one pressing fits what was typed in the form. entered: { label, catno,
