@@ -11,7 +11,7 @@ import AcquisitionFields from './history/AcquisitionFields'
 import { EMPTY_ACQUISITION, hasAcquisition } from './history/eventData'
 import { discogsSearch, discogsFetchRelease, discogsVersions } from './utils'
 
-const CONDITION_OPTIONS = [
+export const CONDITION_OPTIONS = [
   { value: '', label: 'Select condition' },
   { value: 'M', label: 'Mint (M)' },
   { value: 'NM', label: 'Near Mint (NM)' },
@@ -21,13 +21,13 @@ const CONDITION_OPTIONS = [
   { value: 'F/P', label: 'Fair / Poor (F, P)' }
 ]
 
-const GENRE_OPTIONS = [
+export const GENRE_OPTIONS = [
   'Rock', 'Jazz', 'Pop', 'Hip Hop', 'Classical', 'Electronic', 'Folk',
   'Country', 'R&B / Soul', 'Blues', 'Reggae', 'Metal', 'Punk', 'Funk',
   'World', 'Soundtrack'
 ]
 
-const SUBGENRE_MAP = {
+export const SUBGENRE_MAP = {
   'Rock': ['Alternative Rock', 'Classic Rock', 'Progressive Rock', 'Psychedelic Rock', 'Garage Rock', 'Southern Rock', 'Arena Rock'],
   'Jazz': ['Bebop', 'Smooth Jazz', 'Fusion', 'Swing', 'Cool Jazz', 'Free Jazz', 'Latin Jazz'],
   'Pop': ['Synthpop', 'Indie Pop', 'Dance Pop', 'Dream Pop', 'Power Pop', 'Baroque Pop'],

@@ -28,6 +28,7 @@ import { loadShelfComparison } from './profile/compareShelves'
 import { downloadShelfCsv, applyShelfCsvUpdates } from './profile/shelfCsv'
 import { useWishlist } from './profile/useWishlist'
 import { useProfileEditor } from './profile/useProfileEditor'
+import { BulkBar, BulkEditModal, BulkToast, undoBulkEdit } from './profile/BulkEdit'
 import ProfileBanner from './profile/ProfileBanner'
 import ProfileTabs from './profile/ProfileTabs'
 import ProfileEditForm from './profile/ProfileEditForm'
@@ -75,6 +76,12 @@ function ProfilePage() {
   const [genreFilter, setGenreFilter] = useState('')
   const [pressingYearFilter, setPressingYearFilter] = useState('')
   const [tagFilter, setTagFilter] = useState('')
+  // Bulk edit: pick several albums, then change them all at once.
+  const [selectMode, setSelectMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState(() => new Set())
+  const [bulkOpen, setBulkOpen] = useState(false)
+  const [bulkResult, setBulkResult] = useState(null)
+  const [bulkUndoing, setBulkUndoing] = useState(false)
   const [followingCount, setFollowingCount] = useState(0)
   const [followersCount, setFollowersCount] = useState(0)
   const [ratingInfo, setRatingInfo] = useState({ average: 0, count: 0 })
@@ -528,6 +535,53 @@ function ProfilePage() {
     })
     .sort(sorters[shelfSort] || sorters.recent)
 
+  // Bulk edit helpers. Only owned albums can be picked (wishlist items are not on the shelf).
+  const filtersActive = !!(genreFilter || tagFilter || pressingYearFilter || normalizedSearch)
+  const pickable = (a) => a && a.isInCollection !== false
+  const selectedAlbums = realAlbums.filter((a) => selectedIds.has(a.id) && pickable(a))
+  const shownForSelectAll = [...(filtersActive || groupByYear ? [] : topRarest), ...visibleRest].filter(pickable)
+
+  function toggleSelect(album) {
+    if (!album || !pickable(album)) return
+    setSelectedIds((cur) => {
+      const next = new Set(cur)
+      if (next.has(album.id)) next.delete(album.id); else next.add(album.id)
+      return next
+    })
+  }
+  function startSelecting() {
+    setSelectMode(true)
+    setSelectedAlbum(null)
+    setBulkResult(null)
+    setShelfView('grid')
+  }
+  function stopSelecting() {
+    setSelectMode(false)
+    setSelectedIds(new Set())
+    setBulkOpen(false)
+  }
+  function handleBulkApplied({ count, patches, undo }) {
+    const withChanges = albums.map((a) => (a && patches.has(a.id) ? { ...a, ...patches.get(a.id) } : a))
+    setAlbums(withChanges)
+    refreshRarity(withChanges)
+    setCratesReloadKey((k) => k + 1)
+    setBulkOpen(false)
+    setSelectMode(false)
+    setSelectedIds(new Set())
+    setBulkResult({ message: `Updated ${count} album${count === 1 ? '' : 's'}`, undo })
+  }
+  async function handleBulkUndo() {
+    if (!bulkResult) return
+    setBulkUndoing(true)
+    const restored = await undoBulkEdit(bulkResult.undo, user.id)
+    const reverted = albums.map((a) => (a && restored.has(a.id) ? { ...a, ...restored.get(a.id) } : a))
+    setAlbums(reverted)
+    refreshRarity(reverted)
+    setCratesReloadKey((k) => k + 1)
+    setBulkUndoing(false)
+    setBulkResult(null)
+  }
+
   // [{ key, label, albums }] oldest or newest first, albums with no pressing year last.
   const yearGroups = []
   if (groupByYear) {
@@ -659,19 +713,55 @@ function ProfilePage() {
             {topRarest.length > 0 && (
               <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
                 {topRarest.map((a, i) => (
-                  <button
-                    key={a.id}
-                    onClick={() => setSelectedAlbum(a)}
-                    title={`${a.title} — ${a.artist}`}
-                    className={`relative aspect-square bg-border bg-cover bg-center p-0 cursor-pointer ${i === 0 ? 'border-2 border-accent' : 'border border-border'}`}
-                    style={{ backgroundImage: a.imageUrl ? `url(${a.imageUrl})` : undefined }}
-                  >
-                    {a.rarityRank ? (
-                      <span className="absolute top-1.5 left-1.5 bg-accent text-bg font-mono text-[10px] px-1.5 py-0.5">#{i + 1}</span>
-                    ) : (
-                      <span title="Rarity score pending" className="absolute top-1.5 left-1.5 bg-text-muted text-bg font-mono text-[10px] px-1.5 py-0.5">New</span>
+                  // A wrapper, not the button itself, so the edit and delete buttons are not nested inside another button.
+                  <div key={a.id} className="relative aspect-square">
+                    <button
+                      onClick={() => (selectMode ? toggleSelect(a) : setSelectedAlbum(a))}
+                      title={`${a.title} — ${a.artist}`}
+                      className={`relative w-full h-full bg-border bg-cover bg-center p-0 cursor-pointer ${i === 0 ? 'border-2 border-accent' : 'border border-border'} ${selectMode && selectedIds.has(a.id) ? 'outline outline-[3px] outline-accent -outline-offset-[3px]' : ''}`}
+                      style={{ backgroundImage: a.imageUrl ? `url(${a.imageUrl})` : undefined }}
+                    >
+                      {a.rarityRank ? (
+                        <span className="absolute top-1.5 left-1.5 bg-accent text-bg font-mono text-[10px] px-1.5 py-0.5">#{i + 1}</span>
+                      ) : (
+                        <span title="Rarity score pending" className="absolute top-1.5 left-1.5 bg-text-muted text-bg font-mono text-[10px] px-1.5 py-0.5">New</span>
+                      )}
+                    </button>
+                    {selectMode && (
+                      <span
+                        aria-hidden
+                        className={`absolute top-1.5 right-1.5 w-6 h-6 rounded-full border-2 flex items-center justify-center text-sm font-bold pointer-events-none ${selectedIds.has(a.id) ? 'bg-accent border-accent text-bg' : 'bg-black/50 border-white text-transparent'}`}
+                      >
+                        {'\u2713'}
+                      </span>
                     )}
-                  </button>
+                    {isOwnProfile && !selectMode && (
+                      <div className="absolute top-1.5 right-1.5 flex gap-1.5">
+                        <button
+                          type="button"
+                          aria-label={`Edit ${a.title}`}
+                          title="Edit"
+                          onClick={(e) => { e.stopPropagation(); startEditAlbum(a) }}
+                          className="w-6 h-6 rounded-full border-0 bg-black/70 text-white text-sm leading-none cursor-pointer hover:bg-accent hover:text-bg"
+                        >
+                          {'✎'}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${a.title}`}
+                          title="Delete"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            if (!window.confirm(`Delete "${a.title}" from your shelf? This can't be undone.`)) return
+                            handleDeleteAlbum(a.id)
+                          }}
+                          className="w-6 h-6 rounded-full border-0 bg-black/70 text-white text-base leading-none cursor-pointer hover:bg-accent hover:text-bg"
+                        >
+                          {'×'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 ))}
               </div>
             )}
@@ -707,6 +797,8 @@ function ProfilePage() {
             onScan={() => setShowScanCrateModal(true)}
             onImport={() => setShowImportModal(true)}
             onExport={handleExportShelf}
+            selectMode={selectMode}
+            onToggleSelect={() => (selectMode ? stopSelecting() : startSelecting())}
           />
 
           {isOwnProfile && (showAddAlbum || editingAlbum) && (
@@ -758,6 +850,9 @@ function ProfilePage() {
                       onDelete={handleDeleteAlbum}
                       onEdit={startEditAlbum}
                       onSelect={setSelectedAlbum}
+                      selectMode={selectMode}
+                      selectedIds={selectedIds}
+                      onToggle={toggleSelect}
                     />
                   )}
                 </section>
@@ -774,7 +869,32 @@ function ProfilePage() {
               onDelete={handleDeleteAlbum}
               onEdit={startEditAlbum}
               onSelect={setSelectedAlbum}
+              selectMode={selectMode}
+              selectedIds={selectedIds}
+              onToggle={toggleSelect}
             />
+          )}
+
+          {isOwnProfile && selectMode && (
+            <BulkBar
+              count={selectedAlbums.length}
+              shownCount={shownForSelectAll.length}
+              onSelectAll={() => setSelectedIds(new Set(shownForSelectAll.map((a) => a.id)))}
+              onClear={() => setSelectedIds(new Set())}
+              onEdit={() => setBulkOpen(true)}
+              onDone={stopSelecting}
+            />
+          )}
+          {isOwnProfile && bulkOpen && selectedAlbums.length > 0 && (
+            <BulkEditModal
+              albums={selectedAlbums}
+              userId={user.id}
+              onClose={() => setBulkOpen(false)}
+              onApplied={handleBulkApplied}
+            />
+          )}
+          {isOwnProfile && bulkResult && !bulkOpen && !selectMode && (
+            <BulkToast message={bulkResult.message} onUndo={handleBulkUndo} onDismiss={() => setBulkResult(null)} busy={bulkUndoing} />
           )}
         </div>
 

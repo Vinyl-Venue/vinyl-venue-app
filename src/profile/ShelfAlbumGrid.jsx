@@ -75,9 +75,10 @@ function PressingStack({ items, renderCard }) {
 }
 
 // stackPressings=false lists every pressing as its own tile (used when the shelf is grouped by pressing year).
-function ShelfAlbumGrid({ albums, isOwnProfile, onDelete, onEdit, onSelect, stackPressings = true }) {
+function ShelfAlbumGrid({ albums, isOwnProfile, onDelete, onEdit, onSelect, stackPressings = true, selectMode = false, selectedIds, onToggle }) {
   function card(album, i) {
-    return (
+    const picked = selectMode && !!selectedIds && selectedIds.has(album?.id)
+    const tile = (
       <RecordCard
         key={album?.id ?? i}
         title={album?.title}
@@ -91,10 +92,22 @@ function ShelfAlbumGrid({ albums, isOwnProfile, onDelete, onEdit, onSelect, stac
         listing={album?.listing}
         rarityRank={album?.rarityRank}
         rarityBreakdown={album?.rarityBreakdown}
-        onDelete={isOwnProfile ? () => onDelete(album.id) : undefined}
-        onEdit={isOwnProfile ? (e) => { e.stopPropagation(); onEdit(album) } : undefined}
-        onClick={() => onSelect(album)}
+        onDelete={isOwnProfile && !selectMode ? () => onDelete(album.id) : undefined}
+        onEdit={isOwnProfile && !selectMode ? (e) => { e.stopPropagation(); onEdit(album) } : undefined}
+        onClick={() => (selectMode ? onToggle(album) : onSelect(album))}
       />
+    )
+    if (!selectMode) return tile
+    return (
+      <div key={album?.id ?? i} className={`relative ${picked ? 'outline outline-[3px] outline-accent -outline-offset-[3px]' : ''}`}>
+        {tile}
+        <span
+          aria-hidden
+          className={`absolute top-2 right-2 w-6 h-6 rounded-full border-2 flex items-center justify-center text-sm font-bold pointer-events-none ${picked ? 'bg-accent border-accent text-bg' : 'bg-black/50 border-white text-transparent'}`}
+        >
+          {'\u2713'}
+        </span>
+      </div>
     )
   }
 

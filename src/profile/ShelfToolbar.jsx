@@ -19,7 +19,8 @@ function ShelfToolbar({
   search, setSearch, sort, setSort, genre, setGenre, genres,
   pressingYear, setPressingYear, pressingYears = [], hasUnconfirmedYear = false,
   tag = '', setTag = () => {}, tags = [],
-  shelfView, setShelfView, isOwnProfile, onAddOne, onScan, onImport, onExport, disabled
+  shelfView, setShelfView, isOwnProfile, onAddOne, onScan, onImport, onExport, disabled,
+  selectMode = false, onToggleSelect = () => {}
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const run = (fn) => () => { setMenuOpen(false); fn() }
@@ -86,6 +87,16 @@ function ShelfToolbar({
               </div>
             )}
           </div>
+          {!disabled && (
+            <button
+              onClick={onToggleSelect}
+              aria-pressed={selectMode}
+              title="Pick several albums and change them all at once"
+              className={`min-h-11 px-3.5 border text-sm cursor-pointer ${selectMode ? 'bg-text text-bg border-text' : 'bg-surface text-text border-border-strong'}`}
+            >
+              {selectMode ? 'Selecting...' : 'Select'}
+            </button>
+          )}
           {!disabled && (
             <button onClick={onExport} className="min-h-11 px-3.5 bg-surface text-text border border-border-strong text-sm cursor-pointer">Export CSV</button>
           )}

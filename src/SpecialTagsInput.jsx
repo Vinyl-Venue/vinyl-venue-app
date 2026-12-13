@@ -4,6 +4,7 @@ const SPECIAL_TAG_OPTIONS = [
   'Mobile Fidelity Sound Lab (MFSL) Original Master Recording',
   'Mobile Fidelity Original Master Recording UHQR',
   'Half-Speed Mastered',
+  'Quadraphonic',
   'Japanese Pressing',
   'European Pressing',
   'Test Pressing',
