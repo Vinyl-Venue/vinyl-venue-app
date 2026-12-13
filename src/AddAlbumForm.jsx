@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import AutocompleteInput from './AutocompleteInput'
 import SmartField from './SmartField'
 import { scanBarcodeFromFile } from './barcodeScan'
@@ -107,9 +107,16 @@ function AddAlbumForm({
   const [pickedTitle, setPickedTitle] = useState('')
   const [pickedArtist, setPickedArtist] = useState('')
   const [discogsFormat, setDiscogsFormat] = useState('Vinyl')
+  // The long list of pressing fields (label, country, catalog number, matrix, ...) stays folded away:
+  // Discogs fills them in when a pressing is picked, so they only open for a manual entry or a correction.
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const [purchaseOpen, setPurchaseOpen] = useState(false)
+  const [justAdded, setJustAdded] = useState('')
+  const formRef = useRef(null)
 
   useEffect(() => {
     if (editingAlbum) {
+      setDetailsOpen(true)
       setTitle(editingAlbum.title || '')
       setArtist(editingAlbum.artist || '')
       setYear(editingAlbum.year ? String(editingAlbum.year) : '')
@@ -182,6 +189,8 @@ function AddAlbumForm({
     setPickedTitle('')
     setPickedArtist('')
     setDiscogsError('')
+    setDetailsOpen(false)
+    setPurchaseOpen(false)
   }
 
   function handleGenreChange(newGenre) {
@@ -552,6 +561,14 @@ function AddAlbumForm({
     }
 
     resetForm()
+    if (!editingAlbum) {
+      // Rapid add: confirm, clear, and put the cursor back in the title box for the next record.
+      setJustAdded(`${albumData.title} by ${albumData.artist}`)
+      setTimeout(() => {
+        const el = formRef.current && formRef.current.querySelector('input[placeholder="Album title"]')
+        if (el) el.focus()
+      }, 50)
+    }
   }
 
   function handleCancel() {
@@ -565,13 +582,13 @@ function AddAlbumForm({
   const albumCountries = [...new Set(versions.map((v) => v.country).filter(Boolean))]
 
   return (
-    <form className="mb-6" onSubmit={handleSubmit}>
+    <form ref={formRef} className="mb-6" onSubmit={handleSubmit}>
       <div className="flex gap-2.5 items-center mb-2.5 flex-wrap">
         <SmartField
           field="title"
           placeholder="Album title"
           value={title}
-          onChange={setTitle}
+          onChange={(v) => { setTitle(v); if (justAdded) setJustAdded('') }}
           otherValue={artist}
           otherPicked={pickedArtist !== '' && artist === pickedArtist}
           localSuggestions={existingTitles}
@@ -603,7 +620,8 @@ function AddAlbumForm({
           value={discogsFormat}
           onChange={(event) => setDiscogsFormat(event.target.value)}
           className={selectClass}
-          title="Filters Discogs results to this format"
+          title="Search Discogs for this format"
+          aria-label="Search Discogs for this format"
         >
           <option value="Vinyl">Vinyl</option>
           <option value="">All formats</option>
@@ -630,6 +648,10 @@ function AddAlbumForm({
           <input type="file" accept="image/*" onChange={handleBarcodePhoto} className="hidden" aria-label="Upload a photo of a barcode from your photo library" />
         </label>
       </div>
+
+      {justAdded && (
+        <p role="status" className="font-sans text-xs text-accent mb-2">✓ Added {justAdded} to your shelf. Ready for the next one.</p>
+      )}
 
       {scanNote && (
         <p className="font-sans text-xs text-text-muted mb-2">{scanNote}</p>
@@ -711,6 +733,43 @@ function AddAlbumForm({
         />
       )}
 
+      {(() => {
+        const hasPick = !!discogsMeta.discogsReleaseId
+        const needsGenre = !genre && title.trim() !== '' && artist.trim() !== ''
+        return (
+          <>
+            {!editingAlbum && (
+              <button
+                type="button"
+                onClick={() => setDetailsOpen(!detailsOpen)}
+                aria-expanded={detailsOpen}
+                className="font-sans text-sm text-accent bg-transparent border-0 p-0 mb-2.5 cursor-pointer underline"
+              >
+                {detailsOpen
+                  ? 'Hide pressing details'
+                  : hasPick
+                    ? 'Edit pressing details'
+                    : 'Know the label or catalog number? Add pressing details'}
+              </button>
+            )}
+            {needsGenre && !detailsOpen && (
+      <div className="flex gap-2.5 items-center mb-2.5 flex-wrap">
+        <SelectWithCustom
+          placeholder="Genre"
+          value={genre}
+          onChange={handleGenreChange}
+          options={GENRE_OPTIONS}
+        />
+        <SelectWithCustom
+          placeholder={genre ? 'Subgenre' : 'Pick a genre first'}
+          value={subgenre}
+          onChange={setSubgenre}
+          options={subgenreOptions}
+        />
+      </div>
+            )}
+            {detailsOpen && (
+              <div className="border-l-2 border-border pl-3 mb-2.5">
       <div className="flex gap-2.5 items-center mb-2.5 flex-wrap">
         <SelectWithCustom
           placeholder="Genre"
@@ -738,19 +797,13 @@ function AddAlbumForm({
           onChange={setPressingCountry}
           suggestions={albumCountries.length ? albumCountries : existingPressingCountries}
         />
+        {/* Matrix number and deadwax / runout are the same etching, so there is one box; both are saved. */}
         <input
           type="text"
-          placeholder="Matrix number"
-          value={matrixNumber}
-          onChange={(event) => setMatrixNumber(event.target.value)}
-          className={inputClass}
-        />
-        <input
-          type="text"
-          placeholder="Deadwax / runout"
-          value={deadwax}
-          onChange={(event) => setDeadwax(event.target.value)}
-          className={inputClass}
+          placeholder="Matrix / runout (etched in the vinyl)"
+          value={deadwax || matrixNumber}
+          onChange={(event) => { setDeadwax(event.target.value); setMatrixNumber(event.target.value) }}
+          className={`${inputClass} w-72`}
         />
       </div>
       <div className="flex gap-2.5 items-center mb-2.5 flex-wrap">
@@ -762,17 +815,16 @@ function AddAlbumForm({
         <input type="text" placeholder="Vinyl color (e.g. Blue, Black)" value={vinylColor} onChange={(event) => setVinylColor(event.target.value)} className={inputClass} />
         <input type="text" placeholder="Edition (e.g. First press, 180g, Limited)" value={edition} onChange={(event) => setEdition(event.target.value)} className={inputClass} />
         <input type="number" placeholder="Pressing year" value={pressingYear} onChange={(event) => setPressingYear(event.target.value)} className={`${inputClass} w-32`} />
-        <div className="flex items-center gap-1.5">
-          <span className="text-sm text-text-muted">Numbered copy</span>
-          <input type="number" min="1" placeholder="No." aria-label="Copy number" value={copyNumber} onChange={(event) => setCopyNumber(event.target.value)} className={`${inputClass} w-20`} />
-          <span className="text-sm text-text-muted">of</span>
-          <input type="number" min="1" placeholder="Made" aria-label="Number of copies in the edition" value={editionSize} onChange={(event) => setEditionSize(event.target.value)} className={`${inputClass} w-24`} />
-        </div>
         <input type="text" placeholder="Barcode" value={barcode} onChange={(event) => setBarcode(event.target.value)} className={inputClass} />
       </div>
       <div className="mb-2.5">
         <textarea placeholder="Notes about this pressing (seller notes, flaws, what makes it identifiable)" value={notes} onChange={(event) => setNotes(event.target.value)} rows={2} className={`${inputClass} w-full resize-none`} />
       </div>
+              </div>
+            )}
+          </>
+        )
+      })()}
       <div className="flex gap-2.5 items-center mb-2.5 flex-wrap">
         <select
           value={sleeveCondition}
@@ -796,11 +848,30 @@ function AddAlbumForm({
             </option>
           ))}
         </select>
+      
+        <div className="flex items-center gap-1.5">
+          <span className="text-sm text-text-muted">Numbered copy</span>
+          <input type="number" min="1" placeholder="No." aria-label="Copy number" value={copyNumber} onChange={(event) => setCopyNumber(event.target.value)} className={`${inputClass} w-20`} />
+          <span className="text-sm text-text-muted">of</span>
+          <input type="number" min="1" placeholder="Made" aria-label="Number of copies in the edition" value={editionSize} onChange={(event) => setEditionSize(event.target.value)} className={`${inputClass} w-24`} />
+        </div>
       </div>
-      {!editingAlbum && <AcquisitionFields value={acquisition} onChange={setAcquisition} />}
-      <div className="flex gap-2.5 items-center mb-2.5 flex-wrap">
-        <SpecialTagsInput selectedTags={specialTags} onChange={setSpecialTags} />
-      </div>
+      <button
+        type="button"
+        onClick={() => setPurchaseOpen(!purchaseOpen)}
+        aria-expanded={purchaseOpen}
+        className="font-sans text-sm text-text-muted bg-transparent border-0 p-0 mb-2.5 cursor-pointer underline"
+      >
+        {purchaseOpen ? 'Hide purchase details and tags' : `Purchase details and tags (optional)${specialTags.length ? ` · ${specialTags.length} tag${specialTags.length === 1 ? '' : 's'}` : ''}`}
+      </button>
+      {purchaseOpen && (
+        <div className="mb-2.5">
+          {!editingAlbum && <AcquisitionFields value={acquisition} onChange={setAcquisition} />}
+          <div className="flex gap-2.5 items-center mb-2.5 flex-wrap">
+            <SpecialTagsInput selectedTags={specialTags} onChange={setSpecialTags} />
+          </div>
+        </div>
+      )}
       <div className="flex gap-2.5 items-center mb-2.5 flex-wrap">
         <input
           type="file"
