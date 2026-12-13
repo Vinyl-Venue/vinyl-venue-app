@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { supabase } from './supabaseClient'
+import Logo from './Logo'
 
 function SignUpPage() {
   const [email, setEmail] = useState('')
@@ -40,6 +41,7 @@ function SignUpPage() {
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-3 px-5">
+      <Logo size={110} className="mb-1" />
       <h2 className="text-2xl m-0">Sign up</h2>
       <form className="flex flex-col gap-2.5 w-72" onSubmit={handleSubmit}>
         <input

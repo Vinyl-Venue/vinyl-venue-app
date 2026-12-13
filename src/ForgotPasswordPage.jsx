@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from './supabaseClient'
+import Logo from './Logo'
 
 function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
@@ -37,6 +38,7 @@ function ForgotPasswordPage() {
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-3">
+      <Logo size={110} className="mb-1" />
       <h2 className="text-2xl m-0">Reset your password</h2>
       <p className="text-text-muted font-sans text-sm max-w-xs text-center">
         Enter your email and we'll send you a link to reset your password.
@@ -68,4 +70,4 @@ function ForgotPasswordPage() {
   )
 }
 
-export default ForgotPasswordPage
+export default ForgotPasswordPage

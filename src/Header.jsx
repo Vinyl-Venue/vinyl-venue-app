@@ -9,6 +9,7 @@ import TickerBar from './TickerBar'
 import SearchBox from './SearchBox'
 import MobileSearch from './MobileSearch'
 import { avatarPlaceholder, displayNameFor } from './utils'
+import Logo from './Logo'
 
 // "Orders" now covers /orders, /purchases, and /trade-offers — all three
 // converge on TransactionsPage, which picks its default tab (Selling,
@@ -119,7 +120,9 @@ function Header() {
       <header className="px-5 md:px-10 py-5 border-b border-border">
         <div className="flex justify-between items-center">
           <Link to="/" className="no-underline flex-shrink-0">
-            <h1 className="m-0 text-2xl font-serif italic text-text">Vinyl Venue</h1>
+            <h1 className="m-0">
+              <Logo layout="inline" size={40} />
+            </h1>
           </Link>
 
           {user ? (

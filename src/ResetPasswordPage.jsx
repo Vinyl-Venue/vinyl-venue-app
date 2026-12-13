@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { supabase } from './supabaseClient'
+import Logo from './Logo'
 
 // The page a password-reset email links to. A link can arrive in three shapes depending on how
 // Supabase is set up (a session in the address after #, a ?code=, or a ?token_hash=), and it
@@ -131,7 +132,8 @@ function ResetPasswordPage() {
   if (stage === 'invalid') {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-3 px-6">
-        <h2 className="text-2xl m-0">Link problem</h2>
+        <Logo size={110} className="mb-1" />
+      <h2 className="text-2xl m-0">Link problem</h2>
         <p className="text-text-muted font-sans text-sm max-w-xs text-center m-0">{invalidReason}</p>
         <Link
           to="/forgot-password"
@@ -146,6 +148,7 @@ function ResetPasswordPage() {
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-3">
+      <Logo size={110} className="mb-1" />
       <h2 className="text-2xl m-0">Set a new password</h2>
       <form className="flex flex-col gap-2.5 w-72" onSubmit={handleSubmit}>
         <input
