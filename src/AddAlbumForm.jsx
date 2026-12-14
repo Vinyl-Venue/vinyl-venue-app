@@ -114,6 +114,8 @@ function AddAlbumForm({
   // Discogs fills them in when a pressing is picked, so they only open for a manual entry or a correction.
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [purchaseOpen, setPurchaseOpen] = useState(false)
+  const [acquisitionOpen, setAcquisitionOpen] = useState(false)
+  const [barcodeMenu, setBarcodeMenu] = useState(false)
   const [justAdded, setJustAdded] = useState('')
   // Set when this pressing is already on the shelf; the person decides whether it is a second copy.
   const [dupWarning, setDupWarning] = useState(null)
@@ -161,6 +163,7 @@ function AddAlbumForm({
       setSleeveCondition(editingAlbum.sleeveCondition || '')
       setMediaCondition(editingAlbum.mediaCondition || '')
       setSpecialTags(editingAlbum.specialTags || [])
+      setPurchaseOpen(!!(editingAlbum.copyNumber || editingAlbum.editionSize || (editingAlbum.specialTags || []).length))
     }
   }, [editingAlbum])
 
@@ -203,6 +206,8 @@ function AddAlbumForm({
     setDiscogsError('')
     setDetailsOpen(false)
     setPurchaseOpen(false)
+    setAcquisitionOpen(false)
+    setBarcodeMenu(false)
     lastAutoKey.current = ''
     lastFilterKey.current = ''
   }
@@ -662,8 +667,51 @@ function AddAlbumForm({
   const albumLabels = [...new Set(versions.map((v) => v.label).filter(Boolean))]
   const albumCountries = [...new Set(versions.map((v) => v.country).filter(Boolean))]
 
+  // An empty "add" form opens with photo-first entry points instead of a wall of empty boxes.
+  const showStart = !editingAlbum && !title.trim() && !artist.trim() && !barcode.trim() && versions.length === 0 && discogsResults.length === 0 && !discogsMeta.discogsReleaseId && !justAdded
+  const canSearch = !!(title.trim() || artist.trim() || barcode.trim())
+  const photoBtn = 'bg-transparent border border-border text-text px-3 py-2 rounded font-sans text-sm cursor-pointer hover:border-accent hover:text-accent'
+
+  // One "Scan barcode" button. With capture="environment" a phone opens the camera and never offers
+  // the photo library, and without it the phone shows its normal picker, so there are two hidden
+  // inputs behind a small choice. They stay mounted so the chosen photo is never lost.
+  const barcodeControl = (
+    <div className="relative">
+      <button type="button" onClick={() => setBarcodeMenu((v) => !v)} disabled={scanning} aria-expanded={barcodeMenu} className={`${photoBtn} ${scanning ? 'opacity-60' : ''}`}>
+        {scanning ? 'Reading barcode...' : 'Scan barcode'}
+      </button>
+      <div className={`${barcodeMenu ? 'flex' : 'hidden'} absolute z-10 top-full left-0 mt-1 w-52 flex-col bg-surface border border-border-strong shadow-lg font-sans`}>
+        <label className="px-4 py-3 text-sm text-text cursor-pointer hover:bg-bg border-b border-border">
+          Take a photo
+          <input type="file" accept="image/*" capture="environment" onChange={(e) => { handleBarcodePhoto(e); setBarcodeMenu(false) }} className="hidden" />
+        </label>
+        <label className="px-4 py-3 text-sm text-text cursor-pointer hover:bg-bg">
+          Choose from my photos
+          <input type="file" accept="image/*" onChange={(e) => { handleBarcodePhoto(e); setBarcodeMenu(false) }} className="hidden" aria-label="Upload a photo of a barcode from your photo library" />
+        </label>
+      </div>
+    </div>
+  )
+
   return (
     <form ref={formRef} className="mb-6" onSubmit={handleSubmit}>
+      {showStart && (
+        <div className="border border-border rounded p-4 mb-3 bg-surface font-sans">
+          <p className="m-0 mb-1 text-sm font-semibold text-text">Start with a photo</p>
+          <p className="m-0 mb-3 text-xs text-text-muted">The barcode on the sleeve, or the etching in the blank groove area, usually finds the exact pressing for you.</p>
+          <div className="flex flex-wrap items-center gap-3">
+            {barcodeControl}
+            <RunoutPhotoButton
+              onText={(t, lines) => {
+                setDeadwax(t)
+                setMatrixNumber(t)
+                if (lines[0]) searchByRunout(lines[0].text)
+              }}
+            />
+          </div>
+          <p className="m-0 mt-3 text-xs text-text-faint">Or type a title and artist below.</p>
+        </div>
+      )}
       <div className="flex gap-2.5 items-center mb-2.5 flex-wrap">
         <SmartField
           field="title"
@@ -709,25 +757,17 @@ function AddAlbumForm({
           <option value="CD">CD</option>
           <option value="Cassette">Cassette</option>
         </select>
-        <button
-          type="button"
-          onClick={handleDiscogsSearch}
-          disabled={discogsSearching}
-          className="bg-transparent border border-border text-text-muted px-3 py-2 rounded font-sans text-sm cursor-pointer hover:border-accent hover:text-accent disabled:opacity-60"
-        >
-          {discogsSearching ? 'Searching...' : 'Search again'}
-        </button>
-        {/* Two inputs on purpose: with capture="environment" a phone opens the
-            camera and never offers the photo library. The library option has
-            no capture attribute, so the phone shows its normal picker. */}
-        <label className={`bg-transparent border border-border text-text-muted px-3 py-2 rounded font-sans text-sm cursor-pointer hover:border-accent hover:text-accent ${scanning ? 'opacity-60 pointer-events-none' : ''}`}>
-          {scanning ? 'Reading barcode...' : 'Scan barcode (camera)'}
-          <input type="file" accept="image/*" capture="environment" onChange={handleBarcodePhoto} className="hidden" />
-        </label>
-        <label className={`bg-transparent border border-border text-text-muted px-3 py-2 rounded font-sans text-sm cursor-pointer hover:border-accent hover:text-accent ${scanning ? 'opacity-60 pointer-events-none' : ''}`}>
-          Upload barcode photo
-          <input type="file" accept="image/*" onChange={handleBarcodePhoto} className="hidden" aria-label="Upload a photo of a barcode from your photo library" />
-        </label>
+        {canSearch && (
+          <button
+            type="button"
+            onClick={handleDiscogsSearch}
+            disabled={discogsSearching}
+            className="bg-transparent border border-border text-text-muted px-3 py-2 rounded font-sans text-sm cursor-pointer hover:border-accent hover:text-accent disabled:opacity-60"
+          >
+            {discogsSearching ? 'Searching...' : 'Search again'}
+          </button>
+        )}
+        {!showStart && barcodeControl}
       </div>
 
       {!editingAlbum && !discogsMeta.discogsReleaseId && versions.length === 0 && discogsResults.length === 0 && !discogsSearching && (
@@ -942,30 +982,41 @@ function AddAlbumForm({
             </option>
           ))}
         </select>
-      
-        <div className="flex items-center gap-1.5">
-          <span className="text-sm text-text-muted">Numbered copy</span>
-          <input type="number" min="1" placeholder="No." aria-label="Copy number" value={copyNumber} onChange={(event) => setCopyNumber(event.target.value)} className={`${inputClass} w-20`} />
-          <span className="text-sm text-text-muted">of</span>
-          <input type="number" min="1" placeholder="Made" aria-label="Number of copies in the edition" value={editionSize} onChange={(event) => setEditionSize(event.target.value)} className={`${inputClass} w-24`} />
-        </div>
       </div>
-      {!editingAlbum && <AcquisitionFields value={acquisition} onChange={setAcquisition} />}
+      {!editingAlbum && (
+        <>
+          <button
+            type="button"
+            onClick={() => setAcquisitionOpen((v) => !v)}
+            aria-expanded={acquisitionOpen}
+            className="block font-sans text-sm text-text-muted bg-transparent border-0 p-0 mb-2.5 cursor-pointer underline"
+          >
+            {acquisitionOpen ? 'Hide purchase details' : `Add purchase details (optional)${hasAcquisition(acquisition) ? ' \u00b7 added' : ''}`}
+          </button>
+          {acquisitionOpen && <AcquisitionFields value={acquisition} onChange={setAcquisition} />}
+        </>
+      )}
       <button
         type="button"
         onClick={() => setPurchaseOpen(!purchaseOpen)}
         aria-expanded={purchaseOpen}
         className="font-sans text-sm text-text-muted bg-transparent border-0 p-0 mb-2.5 cursor-pointer underline"
       >
-        {purchaseOpen ? 'Hide special pressing tags' : `Special pressing tags (optional)${specialTags.length ? ` · ${specialTags.length} selected` : ''}`}
+        {purchaseOpen ? 'Hide special tags and numbering' : `Special tags and numbered copy (optional)${specialTags.length ? ` \u00b7 ${specialTags.length} tag${specialTags.length === 1 ? '' : 's'}` : ''}${copyNumber ? ' \u00b7 numbered' : ''}`}
       </button>
       {purchaseOpen && (
         <div className="flex gap-2.5 items-center mb-2.5 flex-wrap">
           <SpecialTagsInput selectedTags={specialTags} onChange={setSpecialTags} />
+        <div className="flex items-center gap-1.5">
+          <span className="text-sm text-text-muted">Numbered copy</span>
+          <input type="number" min="1" placeholder="No." aria-label="Copy number" value={copyNumber} onChange={(event) => setCopyNumber(event.target.value)} className={`${inputClass} w-20`} />
+          <span className="text-sm text-text-muted">of</span>
+          <input type="number" min="1" placeholder="Made" aria-label="Number of copies in the edition" value={editionSize} onChange={(event) => setEditionSize(event.target.value)} className={`${inputClass} w-24`} />
+        </div>
         </div>
       )}
       <div className="flex gap-2.5 items-center mb-2.5 flex-wrap">
-        {/* The Discogs cover is used automatically; the file picker only shows when there is no cover yet or the person asks for it. */}
+        {/* The Discogs cover is used automatically; the picker only shows when there is no cover yet or the person asks for it. */}
         {imagePreviewUrl && !imageFile && !ownCoverOpen ? (
           <>
             <img src={imagePreviewUrl} alt="Cover" className="w-10 h-10 object-cover rounded" />
@@ -973,18 +1024,18 @@ function AddAlbumForm({
           </>
         ) : (
           <>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={handleFileChange}
-              aria-label="Cover photo"
-              className="text-text-muted font-sans text-sm"
-            />
+            <label className={`${photoBtn}`}>
+              {imageFile ? 'Change cover photo' : 'Add a cover photo'}
+              <input type="file" accept="image/*" onChange={handleFileChange} aria-label="Cover photo" className="hidden" />
+            </label>
+            {imageFile && <span className="font-sans text-xs text-text-muted truncate max-w-[180px]">{imageFile.name}</span>}
             {imagePreviewUrl && (
               <img src={imagePreviewUrl} alt="Preview" className="w-10 h-10 object-cover rounded" />
             )}
           </>
         )}
+      </div>
+      <div className="flex gap-2.5 items-center mb-2.5 flex-wrap">
         <button
           type="submit"
           disabled={saving}
@@ -992,15 +1043,13 @@ function AddAlbumForm({
         >
           {saving ? 'Saving...' : editingAlbum ? 'Save changes' : 'Add to shelf'}
         </button>
-        {editingAlbum && (
-          <button
-            type="button"
-            onClick={handleCancel}
-            className="bg-transparent border border-border text-text-muted px-4 py-2 rounded font-sans text-sm cursor-pointer"
-          >
-            Cancel
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={handleCancel}
+          className="bg-transparent border border-border text-text-muted px-4 py-2 rounded font-sans text-sm cursor-pointer"
+        >
+          Cancel
+        </button>
       </div>
       {dupWarning && (
         <div role="alert" className="font-sans text-sm border border-[#b7791f] rounded p-3 mt-1 mb-2 bg-bg">

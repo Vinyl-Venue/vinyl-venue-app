@@ -877,7 +877,6 @@ function ProfilePage() {
           {isOwnProfile && showAddAlbum && !editingAlbum && (
             <div className="pb-4 border-b border-border">
               {albumForm}
-              <button onClick={() => setShowAddAlbum(false)} className="text-xs text-text-muted bg-transparent border-0 cursor-pointer p-0">Cancel</button>
             </div>
           )}
 
