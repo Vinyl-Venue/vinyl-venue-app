@@ -4,6 +4,7 @@ import SpecialTagsInput from '../SpecialTagsInput'
 import { CONDITION_OPTIONS, GENRE_OPTIONS, SUBGENRE_MAP } from '../AddAlbumForm'
 import AcquisitionFields from '../history/AcquisitionFields'
 import { EMPTY_ACQUISITION, acquisitionToEvent, hasAcquisition } from '../history/eventData'
+import { pressingExtrasToRow } from './profileData'
 
 const field = 'bg-surface border border-border text-text px-3 py-2 rounded font-sans text-sm'
 const label = 'block font-sans text-[11px] uppercase tracking-wider text-text-muted mb-1'
@@ -284,7 +285,7 @@ export function BulkEditModal({ albums, userId, onClose, onApplied }) {
 }
 
 // The bar that stays at the bottom while albums are being picked.
-export function BulkBar({ count, shownCount, onSelectAll, onClear, onEdit, onDone }) {
+export function BulkBar({ count, shownCount, onSelectAll, onClear, onEdit, onList, onDelete, onDone }) {
   return (
     <div className="fixed left-0 right-0 bottom-[72px] lg:bottom-4 z-40 flex justify-center px-3 pointer-events-none">
       <div className="pointer-events-auto bg-text text-bg rounded-lg shadow-lg px-4 py-2.5 flex items-center gap-3 flex-wrap font-sans text-sm max-w-full">
@@ -292,6 +293,8 @@ export function BulkBar({ count, shownCount, onSelectAll, onClear, onEdit, onDon
         <button type="button" onClick={onSelectAll} className="bg-transparent border-0 text-bg underline cursor-pointer text-sm p-0">Select all shown ({shownCount})</button>
         {count > 0 && <button type="button" onClick={onClear} className="bg-transparent border-0 text-bg underline cursor-pointer text-sm p-0">Clear</button>}
         <button type="button" onClick={onEdit} disabled={count === 0} className="bg-accent text-bg border-0 rounded px-3.5 py-1.5 cursor-pointer text-sm disabled:opacity-40">Edit</button>
+        <button type="button" onClick={onList} disabled={count === 0} className="bg-transparent border border-bg/50 text-bg rounded px-3 py-1.5 cursor-pointer text-sm disabled:opacity-40">List</button>
+        <button type="button" onClick={onDelete} disabled={count === 0} className="bg-transparent border border-bg/50 text-bg rounded px-3 py-1.5 cursor-pointer text-sm disabled:opacity-40">Delete</button>
         <button type="button" onClick={onDone} className="bg-transparent border border-bg/50 text-bg rounded px-3 py-1.5 cursor-pointer text-sm">Done</button>
       </div>
     </div>
@@ -309,4 +312,138 @@ export function BulkToast({ message, onUndo, onDismiss, busy }) {
       </div>
     </div>
   )
+}
+
+// Lists several albums for sale at once: a price for each (blank = skip), one shared shipping price.
+// Albums that already have an active listing are left out.
+export function BulkListModal({ albums, userId, onClose, onListed }) {
+  const [prices, setPrices] = useState({})
+  const [sameFor, setSameFor] = useState('')
+  const [shipping, setShipping] = useState('')
+  const [alreadyListed, setAlreadyListed] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let live = true
+    supabase.from('listings').select('album_id').eq('status', 'active').in('album_id', albums.map((a) => a.id))
+      .then(({ data, error: e }) => {
+        if (!live) return
+        if (e) { setError('Could not check which of these are already listed.'); setAlreadyListed(new Set()); return }
+        setAlreadyListed(new Set((data || []).map((r) => r.album_id)))
+      })
+    return () => { live = false }
+  }, [albums])
+
+  const open = alreadyListed ? albums.filter((a) => !alreadyListed.has(a.id)) : []
+  const priced = open.filter((a) => String(prices[a.id] ?? '').trim() !== '')
+  const bad = priced.filter((a) => !(Number(prices[a.id]) >= 0))
+  const shipBad = shipping.trim() !== '' && !(Number(shipping) >= 0)
+  const ready = priced.length > 0 && bad.length === 0 && !shipBad
+
+  function applySame() {
+    if (sameFor.trim() === '' || !(Number(sameFor) >= 0)) return
+    const next = {}
+    open.forEach((a) => { next[a.id] = sameFor.trim() })
+    setPrices(next)
+  }
+
+  async function handleList() {
+    if (!ready || busy) return
+    setBusy(true)
+    setError('')
+    const rows = priced.map((album) => ({
+      album_id: album.id,
+      user_id: userId,
+      price: Number(prices[album.id]),
+      listing_type: 'fixed',
+      trade_preference: null,
+      starts_at: null,
+      ends_at: null,
+      shipping_price: shipping.trim() === '' ? null : Number(shipping),
+      status: 'active',
+      title: album.title,
+      artist: album.artist,
+      year: album.year,
+      genre: album.genre,
+      image_url: album.imageUrl,
+      sleeve_condition: album.sleeveCondition,
+      media_condition: album.mediaCondition,
+      label: album.label,
+      pressing_country: album.pressingCountry,
+      ...pressingExtrasToRow(album),
+      ...(album.matrixNumber ? { matrix_number: album.matrixNumber } : {}),
+      ...(album.deadwax ? { deadwax: album.deadwax } : {})
+    }))
+    const { data, error: e } = await supabase.from('listings').insert(rows).select('id')
+    if (e) {
+      setError(`Nothing was listed: ${e.message}`)
+      setBusy(false)
+      return
+    }
+    onListed({ count: rows.length, listingIds: (data || []).map((r) => r.id) })
+  }
+
+  return (
+    <div className="fixed inset-0 z-[1000] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label="List selected albums">
+      <button type="button" aria-label="Close" onClick={busy ? undefined : onClose} className="absolute inset-0 bg-black/40 border-0 cursor-default" />
+      <div className="relative bg-bg w-full sm:max-w-xl max-h-[90vh] overflow-y-auto rounded-t-xl sm:rounded-xl border border-border p-4 font-sans">
+        <div className="flex items-baseline justify-between gap-3 mb-1">
+          <h3 className="m-0 font-serif italic font-normal text-2xl">List {albums.length} album{albums.length === 1 ? '' : 's'} for sale</h3>
+          <button type="button" onClick={onClose} disabled={busy} className="bg-transparent border-0 text-text-muted text-sm cursor-pointer">Cancel</button>
+        </div>
+        <p className="m-0 mb-4 text-[13px] text-text-muted">Enter a price for each record you want to list. Leave a price blank to skip that record. Condition and pressing details come from each album.</p>
+
+        {alreadyListed === null ? (
+          <p className="text-sm text-text-muted">Checking...</p>
+        ) : (
+          <>
+            {alreadyListed.size > 0 && (
+              <p className="m-0 mb-3 text-[13px] text-text-muted">{alreadyListed.size} already listed and left out.</p>
+            )}
+            <div className="flex flex-wrap items-end gap-2 mb-3">
+              <div>
+                <label className={label}>Same price for all ($)</label>
+                <input type="number" min="0" step="0.01" value={sameFor} onChange={(e) => setSameFor(e.target.value)} className={`${field} w-28`} />
+              </div>
+              <button type="button" onClick={applySame} className="bg-transparent border border-border rounded px-3 py-2 text-sm text-text cursor-pointer">Apply</button>
+              <div className="ml-auto">
+                <label className={label}>Shipping, each ($, optional)</label>
+                <input type="number" min="0" step="0.01" value={shipping} onChange={(e) => setShipping(e.target.value)} className={`${field} w-28`} />
+              </div>
+            </div>
+            <ul className="list-none m-0 p-0 flex flex-col gap-2">
+              {open.map((a) => (
+                <li key={a.id} className="flex items-center gap-3 border border-border rounded p-2">
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm truncate">{a.title}</div>
+                    <div className="text-[12px] text-text-muted truncate">{a.artist}{a.mediaCondition ? ` \u00b7 media ${a.mediaCondition}` : ''}</div>
+                  </div>
+                  <span className="text-text-muted text-sm">$</span>
+                  <input type="number" min="0" step="0.01" aria-label={`Price for ${a.title}`} value={prices[a.id] ?? ''} onChange={(e) => setPrices((cur) => ({ ...cur, [a.id]: e.target.value }))} className={`${field} w-24`} />
+                </li>
+              ))}
+            </ul>
+            {open.length === 0 && <p className="text-sm text-text-muted">Every selected album already has an active listing.</p>}
+          </>
+        )}
+
+        {error && <p className="mt-3 mb-0 text-sm text-[#a33]">{error}</p>}
+        {bad.length > 0 && <p className="mt-3 mb-0 text-sm text-[#a33]">Prices must be $0 or more.</p>}
+
+        <div className="flex justify-end gap-2 mt-4">
+          <button type="button" onClick={onClose} disabled={busy} className="bg-transparent border border-border rounded px-4 py-2 text-sm text-text cursor-pointer">Cancel</button>
+          <button type="button" onClick={handleList} disabled={!ready || busy} className="bg-accent text-bg border-0 rounded px-4 py-2 text-sm cursor-pointer disabled:opacity-50">
+            {busy ? 'Listing...' : `List ${priced.length} for sale`}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// Cancels listings made by BulkListModal.
+export async function undoBulkList(listingIds) {
+  if (!listingIds.length) return
+  await supabase.from('listings').update({ status: 'cancelled' }).in('id', listingIds).eq('status', 'active')
 }

@@ -78,11 +78,6 @@ function WelcomeChecklist({ userId, albumCount, activeListingsCount }) {
       label: 'Follow a few collectors',
       detail: 'Discover is full of people to follow — their shelves and posts show up here once you do.',
       to: '/discover'
-    },
-    {
-      done: (activeListingsCount || 0) > 0,
-      label: 'List something for sale or trade',
-      detail: 'Pick any album on your shelf and list it — or set a listing while you Scan Crate.'
     }
   ]
 
@@ -115,7 +110,7 @@ function WelcomeChecklist({ userId, albumCount, activeListingsCount }) {
 
       <p className="font-serif italic text-lg text-text mb-0.5">Welcome to Vinyl Venue</p>
       <p className="text-xs text-text-muted mb-4">
-        {completedCount} of {steps.length} done. Four quick steps to get the most out of it:
+        {completedCount} of {steps.length} done. {steps.length === 3 ? 'Three' : steps.length} quick steps to get the most out of it:
       </p>
 
       <div className="flex flex-col gap-2.5">

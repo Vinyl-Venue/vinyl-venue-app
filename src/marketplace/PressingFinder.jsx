@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { discogsPreview, musicbrainzByBarcode } from '../utils'
 import { labelCandidates, bestQuestion, applyAnswer, lookAlikeCounts, crossCheck, matchEntered, mismatchesEntered, hasFactsEntered, outwardKey } from './narrowPressings'
-import { compareMarkings } from './pressingMarkings'
+import { compareMarkings, commonRunoutPieces } from './pressingMarkings'
+import RunoutPhotoButton from './RunoutPhotoButton'
 
 // Only fetch runout data for this many candidates at once (one request each).
 const RUNOUT_LIMIT = 12
@@ -63,10 +64,30 @@ function Traits({ c }) {
   return <span className="block text-[12px] text-text mt-0.5">{t.join(' \u00b7 ')}</span>
 }
 
+// What Discogs says that tells this pressing apart: the format note ("Aston Clinton Pressing") and the
+// runout lines. Shown once the pressing's details have loaded, so look-alike rows are not identical.
+const RUNOUT_KIND = /matrix|runout|etch|stamper/i
+function Extras({ pv }) {
+  if (!pv) return null
+  const note = (pv.formats || []).map((f) => f.text).filter(Boolean).join(' \u00b7 ')
+  const lines = (pv.identifiers || []).filter((i) => RUNOUT_KIND.test(i.type || '') && i.value).map((i) => i.value)
+  if (!note && lines.length === 0) return null
+  return (
+    <span className="block mt-0.5">
+      {note && <span className="block text-[12px] text-text">{note}</span>}
+      {lines.length > 0 && (
+        <span className="block text-[11px] font-mono text-text-muted truncate" title={lines.join('\n')}>
+          Runout: {lines.slice(0, 3).join('  |  ')}{lines.length > 3 ? ` (+${lines.length - 3} more)` : ''}
+        </span>
+      )}
+    </span>
+  )
+}
+
 function RunoutBadge({ r }) {
   if (!r) return null
   if (r.status === 'match') return <span title="Most of what you typed appears in this pressing's Discogs runout text" className="text-[10px] font-mono tracking-wider uppercase border border-[#4f7a56] text-[#4f7a56] px-1.5 py-px">Runout matches {r.matched.length}/{r.total}</span>
-  if (r.status === 'partial') return <span className="text-[10px] font-mono tracking-wider uppercase border border-border-strong text-text px-1.5 py-px">Runout partly matches {r.matched.length}/{r.total}</span>
+  if (r.status === 'partial') return <span title={r.missing && r.missing.length ? `This pressing's runout also carries ${r.missing.join(' ')}, which you did not type.` : undefined} className="text-[10px] font-mono tracking-wider uppercase border border-border-strong text-text px-1.5 py-px">Runout partly matches {r.matched.length}/{r.total}</span>
   if (r.status === 'mismatch') return <span className="text-[10px] font-mono tracking-wider uppercase border border-[#b7791f] text-[#b7791f] px-1.5 py-px">Runout doesn&rsquo;t match</span>
   if (r.status === 'no_data') return <span title="Discogs has no runout text for this pressing, so it can't be checked" className="text-[10px] font-mono tracking-wider uppercase border border-border text-text-muted px-1.5 py-px">No runout on Discogs</span>
   return null
@@ -168,9 +189,11 @@ function PressingFinder({ candidates, onPick, onCantTell, loadingId, barcode, en
   const runoutResults = useMemo(() => {
     const m = new Map()
     if (!runoutOn) return m
+    // Pieces every candidate's runout shares (the catalogue prefix) cannot tell them apart, so they are ignored.
+    const common = commonRunoutPieces(remaining.map((c) => previews[c.id]?.identifiers).filter(Boolean))
     for (const c of remaining) {
       const ids = previews[c.id]?.identifiers
-      if (ids) m.set(c.id, compareMarkings({ matrixNumber: runoutText }, ids))
+      if (ids) m.set(c.id, compareMarkings({ matrixNumber: runoutText }, ids, { common }))
     }
     return m
   }, [runoutOn, runoutText, remaining, previews])
@@ -190,16 +213,18 @@ function PressingFinder({ candidates, onPick, onCantTell, loadingId, barcode, en
   }, [shown, runoutResults])
   const allIdentical = remaining.length > 1 && twinCounts.size === remaining.length && new Set(remaining.map((c) => twinCounts.get(c.id))).size === 1 && twinCounts.get(remaining[0].id) === remaining.length - 1
 
+  // With a short list, load each pressing's details so the rows can show what tells them apart.
+  const preload = remainingRaw.length > 1 && remainingRaw.length <= RUNOUT_LIMIT
   useEffect(() => {
-    if (!compare && !runoutOn && !needIds) return
-    ;(needIds ? remainingRaw : remaining).forEach(async (c) => {
+    if (!compare && !runoutOn && !needIds && !preload) return
+    ;(needIds || preload ? remainingRaw : remaining).forEach(async (c) => {
       if (previews[c.id] || requested.current.has(c.id)) return
       requested.current.add(c.id)
       const { preview } = await discogsPreview(c.id)
       if (preview) setPreviews((p) => ({ ...p, [c.id]: preview }))
       else requested.current.delete(c.id)
     })
-  }, [compare, runoutOn, needIds, remainingRaw, remaining, previews])
+  }, [compare, runoutOn, needIds, preload, remainingRaw, remaining, previews])
 
   function answer(value, label) {
     setAnswers((a) => [...a, { question, value, label }])
@@ -312,9 +337,13 @@ function PressingFinder({ candidates, onPick, onCantTell, loadingId, barcode, en
             autoComplete="off"
             className="w-full text-[13px] border border-border rounded px-2.5 py-1.5 bg-surface text-text"
           />
+          <RunoutPhotoButton className="mt-1.5" onText={(t) => setRunoutText(t)} />
           {runoutOn && runoutLoading && <p className="m-0 mt-1.5 text-[12px] text-text-faint">Checking Discogs&hellip;</p>}
           {runoutOn && !runoutLoading && bestRunout && <p className="m-0 mt-1.5 text-[12px] text-[#4f7a56]">One pressing matches your runout. It&rsquo;s listed first. Check the photos before choosing.</p>}
-          {runoutOn && !runoutLoading && !bestRunout && runoutResults.size > 0 && ![...runoutResults.values()].some((r) => r.status === 'match') && (
+          {runoutOn && !runoutLoading && runoutResults.size > 0 && [...runoutResults.values()].every((r) => r.status === 'common_only') && (
+            <p className="m-0 mt-1.5 text-[12px] text-text-muted">What you typed is the same on every pressing here. Add the short code next to it, such as A3, B3 or 1A, which is what separates them.</p>
+          )}
+          {runoutOn && !runoutLoading && !bestRunout && runoutResults.size > 0 && ![...runoutResults.values()].some((r) => r.status === 'match' || r.status === 'common_only') && (
             <p className="m-0 mt-1.5 text-[12px] text-text-muted">No pressing matches clearly. Discogs may not list this runout, or a character was misread. You can still pick by photos.</p>
           )}
           {runoutOn && !runoutLoading && !bestRunout && [...runoutResults.values()].filter((r) => r.status === 'match').length > 1 && (
@@ -339,6 +368,7 @@ function PressingFinder({ candidates, onPick, onCantTell, loadingId, barcode, en
                   <p className="m-0 text-[13px] font-semibold text-text">{summary(c)}</p>
                   <p className="m-0 text-[12px] text-text-muted">{detail(c)}</p>
                   <Traits c={c} />
+                  <Extras pv={previews[c.id]} />
                   {runoutLines(pv).length > 0 && (
                     <span className="block mt-1 font-mono text-[11px] text-text break-all">Runout on Discogs: {runoutLines(pv).join(' | ')}</span>
                   )}
@@ -348,7 +378,7 @@ function PressingFinder({ candidates, onPick, onCantTell, loadingId, barcode, en
                 <button
                   type="button"
                   disabled={loadingId === c.id}
-                  onClick={() => onPick(c)}
+                  onClick={() => onPick(c, { runout: runoutResults.get(c.id)?.status })}
                   className="mt-auto text-[13px] bg-accent text-bg border-0 rounded px-3 py-1.5 cursor-pointer disabled:opacity-60"
                 >
                   {loadingId === c.id ? 'Loading...' : 'This is mine'}
@@ -363,7 +393,7 @@ function PressingFinder({ candidates, onPick, onCantTell, loadingId, barcode, en
             <button
               key={c.id}
               type="button"
-              onClick={() => onPick(c)}
+              onClick={() => onPick(c, { runout: runoutResults.get(c.id)?.status })}
               disabled={loadingId === c.id}
               className="flex items-center gap-3 bg-bg border border-border rounded px-3 py-2 text-left cursor-pointer hover:border-accent disabled:opacity-60"
             >
@@ -372,6 +402,7 @@ function PressingFinder({ candidates, onPick, onCantTell, loadingId, barcode, en
                 <span className="block text-[13px] text-text">{summary(c)}</span>
                 <span className="block text-[12px] text-text-muted">{detail(c)}</span>
                 <Traits c={c} />
+                  <Extras pv={previews[c.id]} />
                 <Badges c={c} popular={c.id === popularId} check={checks.get(c.id)} twins={twinCounts.get(c.id)} runout={runoutResults.get(c.id)} />
               </span>
             </button>

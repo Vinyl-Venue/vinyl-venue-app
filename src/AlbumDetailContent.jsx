@@ -17,7 +17,7 @@ const PLACEHOLDER_AVATAR = "https://placehold.co/24x24/E4E2DC/E4E2DC"
 // condition means the same thing wherever it's set in the app.
 const CONDITION_OPTIONS = ['', 'M', 'NM', 'VG+', 'VG', 'G+', 'G', 'F', 'P']
 
-function AlbumDetailContent({ album, onClose, isOwnAlbum = false }) {
+function AlbumDetailContent({ album, onClose, isOwnAlbum = false, onIdentify = null }) {
   const { user } = useAuth()
   const [existingListing, setExistingListing] = useState(null)
   const [checkingListing, setCheckingListing] = useState(true)
@@ -402,6 +402,14 @@ function AlbumDetailContent({ album, onClose, isOwnAlbum = false }) {
     const percentBelow = Math.round((belowCount / prices.length) * 100)
     const avgPrice = prices.reduce((sum, p) => sum + p, 0) / prices.length
 
+    // Only stop and ask when the price is far from what similar copies list for. Anything near
+    // the market just goes live, so a normal listing is one tap, not two.
+    const ratio = avgPrice > 0 ? userPrice / avgPrice : 1
+    if (ratio < 1.75 && ratio > 0.5) {
+      await submitListing(listingData)
+      return
+    }
+
     let comparisonText
     if (percentBelow >= 60) {
       comparisonText = `priced higher than ${percentBelow}% of similar listings`
@@ -417,6 +425,7 @@ function AlbumDetailContent({ album, onClose, isOwnAlbum = false }) {
       minPrice: Math.min(...prices),
       maxPrice: Math.max(...prices),
       count: prices.length,
+      farLabel: ratio >= 1.75 ? 'well above' : 'well below',
       scope: album.discogsReleaseId ? 'pressing' : 'album'
     })
     setPendingListing(listingData)
@@ -545,6 +554,13 @@ function AlbumDetailContent({ album, onClose, isOwnAlbum = false }) {
 
           {isOwnAlbum && album.copyId && <AlbumHistory album={album} />}
 
+          {isOwnAlbum && onIdentify && album.isInCollection !== false && album.pressingStatus !== 'confirmed' && album.pressingStatus !== 'verified' && (
+            <div className="mt-4 p-3 border border-border rounded bg-bg font-sans flex items-center gap-3">
+              <p className="m-0 flex-1 text-[13px] text-text-muted">Pressing not identified yet. Matching it to the exact Discogs release unlocks price history and a verified badge.</p>
+              <button type="button" onClick={onIdentify} className="flex-shrink-0 bg-accent text-bg border-0 px-3 py-2 rounded text-sm cursor-pointer">Identify</button>
+            </div>
+          )}
+
           {hasPressingDetails && (
             <>
               <PressingDetails item={album} showCondition={false} notesLabel="Notes" />
@@ -648,22 +664,18 @@ function AlbumDetailContent({ album, onClose, isOwnAlbum = false }) {
                 <p className="text-accent text-sm text-center">Listed for sale in your marketplace!</p>
               ) : pricingCheck ? (
                 <div className="text-sm">
-                  <p className="text-text-muted mb-3">
-                    You are about to {listingType === 'trade' ? 'value' : 'list'} <strong className="text-text">{album.title}</strong> by {album.artist}
-                    {album.genre && `, ${album.genre}`}
-                    {album.sleeveCondition && `, sleeve ${album.sleeveCondition}`}
-                    {album.mediaCondition && `, media ${album.mediaCondition}`}
-                    {' '}for <strong className="text-accent">${Number(price).toFixed(2)}</strong>.
+                  <p className="text-text mb-1 font-semibold">
+                    ${Number(price).toFixed(2)} is {pricingCheck.farLabel} what similar copies list for
                   </p>
                   <p className="text-text-muted mb-3">
                     This is {pricingCheck.comparisonText} ({pricingCheck.count} comparable listing{pricingCheck.count === 1 ? '' : 's'} of {pricingCheck.scope === 'pressing' ? 'this pressing' : 'this album, other pressings may differ'}, ${pricingCheck.minPrice.toFixed(2)}–${pricingCheck.maxPrice.toFixed(2)}).
                   </p>
                   <div className="flex gap-2">
                     <button onClick={handleConfirmListing} className="flex-1 bg-accent text-bg border-0 px-2 py-2 rounded text-sm cursor-pointer">
-                      Confirm this price
+                      {`List at $${Number(price).toFixed(2)}`}
                     </button>
                     <button onClick={handleAdjustPrice} className="flex-1 bg-transparent border border-border text-text-muted px-2 py-2 rounded text-sm cursor-pointer">
-                      Adjust price
+                      Change price
                     </button>
                   </div>
                 </div>
@@ -730,7 +742,7 @@ function AlbumDetailContent({ album, onClose, isOwnAlbum = false }) {
                     disabled={checkingPricing}
                     className="w-full bg-accent text-bg border-0 px-2 py-2 rounded text-sm cursor-pointer disabled:opacity-60"
                   >
-                    {checkingPricing ? 'Checking market prices...' : 'Confirm listing'}
+                    {checkingPricing ? 'Checking price...' : isAuction ? 'Start auction' : listingType === 'trade' ? 'List for trade' : 'List for sale'}
                   </button>
                 </form>
               ) : (

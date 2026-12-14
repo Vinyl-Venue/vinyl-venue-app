@@ -63,7 +63,7 @@ function BadgesSection({ userId, isOwnProfile, realAlbums, inline = false }) {
         const ownedKeys = new Set(realAlbums.map((a) => matchKey(a.title, a.artist)))
         const won = wishlistData.some((w) => ownedKeys.has(matchKey(w.title, w.artist)))
         if (won) {
-          earned.push({ key: 'wishlist', icon: '✓', label: 'Wishlist Win', desc: 'Tracked down something on your wishlist' })
+          earned.push({ key: 'wishlist', icon: '✓', label: 'Most Wanted Win', desc: 'Tracked down something on your Most Wanted list' })
         }
       }
     }

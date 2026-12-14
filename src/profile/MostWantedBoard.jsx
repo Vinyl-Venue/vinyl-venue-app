@@ -56,10 +56,10 @@ function MostWantedBoard({ isOwnProfile, profileName, wishlist, managing, onTogg
 
   const heading = (
     <div className="flex flex-col gap-1 lg:col-start-1 lg:row-start-1">
-      <h2 className="m-0 font-serif italic font-normal text-[28px] leading-tight">Most wanted</h2>
+      <h2 className="m-0 font-serif italic font-normal text-[28px] leading-tight">Most Wanted</h2>
       <div className="flex items-baseline gap-3 text-[13px] leading-snug">
         <span className="text-text-muted">
-          {isOwnProfile ? 'Showing #1–10 of your top 25' : `${profileName}'s top 10 most wanted`}
+          {isOwnProfile ? 'Showing #1–10 of your top 25' : `${profileName}'s top 10 Most Wanted`}
         </span>
         {isOwnProfile && (
           <button onClick={onToggleManaging} className="text-accent bg-transparent border-0 p-0 cursor-pointer text-[13px]">
@@ -87,7 +87,7 @@ function MostWantedBoard({ isOwnProfile, profileName, wishlist, managing, onTogg
               </button>
             </>
           ) : (
-            <div className="text-sm text-text-muted">{profileName} hasn't picked their most wanted albums yet.</div>
+            <div className="text-sm text-text-muted">{profileName} hasn't picked their Most Wanted albums yet.</div>
           )}
         </div>
         {managing && <div className="lg:col-span-2 lg:row-start-4"><WishlistPanel isOwnProfile={isOwnProfile} wishlist={wishlist} requests={isOwnProfile ? requests : null} /></div>}

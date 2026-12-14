@@ -31,7 +31,7 @@ function MostWantedRail({ userId, ownedKeys, listings, onItemClick, variant = 'c
     if (!loading && items.length === 0) return null
     return (
       <div className="lg:hidden flex flex-col gap-2 font-sans">
-        <h2 className="m-0 font-serif italic font-normal text-[28px] leading-tight text-text">Most wanted</h2>
+        <h2 className="m-0 font-serif italic font-normal text-[28px] leading-tight text-text">Most Wanted</h2>
         <div className="flex gap-2.5 overflow-x-auto pb-2 [scrollbar-width:thin]">
           {items.map((item, i) => {
             const owned = ownedKeys.has(fuzzyMatchKey(item))
@@ -60,13 +60,13 @@ function MostWantedRail({ userId, ownedKeys, listings, onItemClick, variant = 'c
 
   return (
     <div className="flex flex-col gap-3.5 bg-surface border border-border rounded-lg p-4 font-sans">
-      <h2 className="self-start m-0 font-serif italic font-normal text-[28px] leading-tight text-text">Most wanted</h2>
+      <h2 className="self-start m-0 font-serif italic font-normal text-[28px] leading-tight text-text">Most Wanted</h2>
       <p className="text-xs text-text-muted m-0 -mt-1">
         What collectors across the platform are hunting for. Click one to find its listings.
       </p>
 
       {loading && <p className="text-sm text-text-muted m-0">Loading...</p>}
-      {!loading && items.length === 0 && <p className="text-sm text-text-muted m-0">Nothing on any wishlist yet.</p>}
+      {!loading && items.length === 0 && <p className="text-sm text-text-muted m-0">Nothing on any Most Wanted list yet.</p>}
 
       <div className="flex flex-col gap-3">
         {items.map((item, i) => {

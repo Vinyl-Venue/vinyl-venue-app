@@ -69,8 +69,8 @@ function MostWantedWidget({ title = 'Most Wanted', limit = 10, defaultMode = 'gl
           <h2 className="m-0 font-serif italic font-normal text-[28px] leading-tight text-text mb-1">{title}</h2>
           <p className="text-xs text-text-muted m-0 mt-0.5">
             {mode === 'global'
-              ? 'Weighted by wishlist rank across everyone on the platform.'
-              : 'Your top-ranked wishlist items.'}
+              ? 'Weighted by Most Wanted rank across everyone on the platform.'
+              : 'Your top-ranked Most Wanted records.'}
           </p>
         </div>
         {allowToggle && (
@@ -99,7 +99,7 @@ function MostWantedWidget({ title = 'Most Wanted', limit = 10, defaultMode = 'gl
 
       {!loading && items.length === 0 && (
         <p className="text-sm text-text-muted">
-          {mode === 'global' ? 'Nothing on any wishlist yet. Be the first to add a record you are hunting.' : 'Your wishlist is empty. Add the pressings you are hunting. They power price alerts and show sellers what is in demand.'}
+          {mode === 'global' ? 'Nothing on any Most Wanted list yet. Be the first to add a record you are hunting.' : 'Your Most Wanted list is empty. Add the pressings you are hunting. They power price alerts and show sellers what is in demand.'}
         </p>
       )}
 

@@ -24,7 +24,10 @@ import { createPortal } from 'react-dom'
 // nothing at lg+. Used on the Shelf, where ShelfDetailPanel already
 // occupies that role in-layout at lg+ — this becomes purely the
 // narrow-screen fallback there.
-function SidePanel({ onClose, children, width = 460, overlayOnly = false }) {
+// dismissible=false: Escape, a click on the backdrop or a click outside the docked
+// panel no longer close it (used for forms, where a stray click would lose typing).
+// The × button still closes it.
+function SidePanel({ onClose, children, width = 460, overlayOnly = false, dismissible = true }) {
   const [mounted, setMounted] = useState(false)
   const panelRef = useRef(null)
 
@@ -37,14 +40,14 @@ function SidePanel({ onClose, children, width = 460, overlayOnly = false }) {
 
   useEffect(() => {
     function handleKeyDown(event) {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape' && dismissible) onClose()
     }
 
     function handleClickOutside(event) {
       // Below lg the backdrop div's own onClick already handles this —
       // this listener only needs to act when there's no backdrop, i.e. lg+.
       // In overlayOnly mode there's no wide panel to guard at all, so skip.
-      if (!overlayOnly && window.innerWidth >= 1024 && panelRef.current && !panelRef.current.contains(event.target)) {
+      if (dismissible && !overlayOnly && window.innerWidth >= 1024 && panelRef.current && !panelRef.current.contains(event.target)) {
         onClose()
       }
     }
@@ -55,7 +58,7 @@ function SidePanel({ onClose, children, width = 460, overlayOnly = false }) {
       window.removeEventListener('keydown', handleKeyDown)
       document.removeEventListener('mousedown', handleClickOutside)
     }
-  }, [onClose])
+  }, [onClose, dismissible])
 
   const closeButton = (
     <button
@@ -69,7 +72,7 @@ function SidePanel({ onClose, children, width = 460, overlayOnly = false }) {
   return createPortal(
     <>
       {/* Narrow screens — unchanged full-screen overlay behavior */}
-      <div className="lg:hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[999] p-4" onClick={onClose}>
+      <div className="lg:hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[999] p-4" onClick={dismissible ? onClose : undefined}>
         <div
           className="bg-surface border border-border rounded-lg relative max-w-lg w-full max-h-[90vh] overflow-y-auto"
           onClick={(event) => event.stopPropagation()}

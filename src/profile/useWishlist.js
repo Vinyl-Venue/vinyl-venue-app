@@ -53,9 +53,16 @@ export function useWishlist({ viewerId, profileUserId, isOwnProfile }) {
   }
 
   async function addWishlistItem(newItem) {
-    if (wishlistRank === '') {
-      // Returned, not alerted: the form keeps everything typed and shows this message under the Add button.
-      return { ok: false, error: 'you have not chosen a rank yet. Pick one in the Rank menu at the top of this form, then press Add again.' }
+    // No rank picked: take the next open spot. Re-ranking is still possible afterwards.
+    let rankToUse = wishlistRank === '' ? null : Number(wishlistRank)
+    if (rankToUse == null) {
+      const { data: mine, error: rankError } = await supabase.from('wishlist_items').select('rank').eq('user_id', viewerId)
+      if (rankError) return { ok: false, error: 'Could not check your list: ' + rankError.message }
+      const taken = new Set((mine || []).map((row) => row.rank))
+      let next = 1
+      while (taken.has(next) && next <= MAX_WISHLIST_RANK) next += 1
+      if (next > MAX_WISHLIST_RANK) return { ok: false, error: `Your Most wanted list is full (${MAX_WISHLIST_RANK}). Remove one to add another.` }
+      rankToUse = next
     }
 
     const uploadedUrl = await uploadAlbumCover(newItem.imageFile, viewerId)
@@ -71,7 +78,7 @@ export function useWishlist({ viewerId, profileUserId, isOwnProfile }) {
     const { error } = await supabase.from('wishlist_items').insert({
       ...wishlistItemToRow(itemForDb),
       user_id: viewerId,
-      rank: Number(wishlistRank)
+      rank: rankToUse
     })
 
     if (error) {

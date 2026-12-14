@@ -13,8 +13,8 @@ const LISTING_BADGES = {
 function RecordCard({ title, artist, year, genre, imageUrl, isInCollection, copyNumber, editionSize, listing, onDelete, onClick, onEdit }) {
   const numbered = copyNumber ? `No. ${copyNumber}${editionSize ? `/${editionSize}` : ''}` : ''
   function handleDeleteClick(event) {
+    // No confirmation pop-up: the shelf shows an Undo for a few seconds instead.
     event.stopPropagation()
-    if (!window.confirm(`Delete "${title}" from your shelf? This can't be undone.`)) return
     onDelete()
   }
 

@@ -59,13 +59,16 @@ function PressingDetails({ item, showCondition = true, notesLabel = 'Notes' }) {
   ].filter(([, v]) => v)
 
   const grades = showCondition && (item.sleeveCondition || item.mediaCondition)
-  const hasStatus = item.pressingStatus === 'confirmed' || item.pressingStatus === 'unconfirmed'
+  const hasStatus = item.pressingStatus === 'confirmed' || item.pressingStatus === 'verified' || item.pressingStatus === 'unconfirmed'
   const hasDiscogs = item.discogsReleaseId || item.discogsHave || item.discogsWant
   if (chips.length === 0 && specialTags.length === 0 && rows.length === 0 && styles.length === 0 && !hasDiscogs && !hasStatus && !grades && !item.notes) return null
 
   return (
     <div className="mt-4 pt-4 border-t border-border font-sans">
       <p className="m-0 mb-2 font-mono text-[10px] tracking-wider uppercase text-text-faint">Pressing</p>
+      {item.pressingStatus === 'verified' && (
+        <p className="m-0 mb-2 text-[12px] text-[#4f7a56] font-semibold" title="The runout etched in this record matches the Discogs listing for this pressing.">&#10003; Pressing verified by runout</p>
+      )}
       {item.pressingStatus === 'confirmed' && (
         <p className="m-0 mb-2 text-[12px] text-[#4f7a56]">&#10003; Pressing confirmed</p>
       )}

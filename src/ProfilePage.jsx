@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import Header from './Header'
 import AlbumModal from './AlbumModal'
@@ -28,7 +28,7 @@ import { loadShelfComparison } from './profile/compareShelves'
 import { downloadShelfCsv, applyShelfCsvUpdates } from './profile/shelfCsv'
 import { useWishlist } from './profile/useWishlist'
 import { useProfileEditor } from './profile/useProfileEditor'
-import { BulkBar, BulkEditModal, BulkToast, undoBulkEdit } from './profile/BulkEdit'
+import { BulkBar, BulkEditModal, BulkListModal, BulkToast, undoBulkEdit, undoBulkList } from './profile/BulkEdit'
 import ProfileBanner from './profile/ProfileBanner'
 import ProfileTabs from './profile/ProfileTabs'
 import ProfileEditForm from './profile/ProfileEditForm'
@@ -44,6 +44,26 @@ import ShelfEmptyState from './profile/ShelfEmptyState'
 import DeleteAlbumButton from './DeleteAlbumButton'
 
 const MAX_WISHLIST_RANK = 25
+
+// How long a deleted album can be brought back before the delete is really carried out.
+const UNDO_DELETE_MS = 8000
+
+// The real delete. If the album is listed, the listing is cancelled first (only when asked to).
+async function deleteAlbumRows(albumId, cancelListing) {
+  const { data: openListings, error: listingError } = await supabase
+    .from('listings')
+    .select('id')
+    .eq('album_id', albumId)
+    .eq('status', 'active')
+  if (listingError) return { ok: false, error: 'Could not check this album before deleting it.' }
+  if (openListings && openListings.length > 0) {
+    if (!cancelListing) return { ok: false, error: 'This album has an active listing.' }
+    const { error: cancelError } = await supabase.from('listings').update({ status: 'cancelled' }).eq('album_id', albumId).eq('status', 'active')
+    if (cancelError) return { ok: false, error: 'Could not cancel its listing.' }
+  }
+  const { error } = await supabase.from('albums').delete().eq('id', albumId)
+  return error ? { ok: false, error: error.message } : { ok: true }
+}
 
 function ProfilePage() {
   const { userId } = useParams()
@@ -76,12 +96,24 @@ function ProfilePage() {
   const [genreFilter, setGenreFilter] = useState('')
   const [pressingYearFilter, setPressingYearFilter] = useState('')
   const [tagFilter, setTagFilter] = useState('')
+  const [needsIdOnly, setNeedsIdOnly] = useState(false)
   // Bulk edit: pick several albums, then change them all at once.
   const [selectMode, setSelectMode] = useState(false)
   const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [bulkOpen, setBulkOpen] = useState(false)
+  const [bulkListOpen, setBulkListOpen] = useState(false)
   const [bulkResult, setBulkResult] = useState(null)
   const [bulkUndoing, setBulkUndoing] = useState(false)
+  // A deleted album stays recoverable for a few seconds: it is hidden at once and only really deleted afterwards.
+  const [pendingDelete, setPendingDelete] = useState(null)
+  const pendingRef = useRef(null)
+  const albumsRef = useRef([])
+  albumsRef.current = albums
+  useEffect(() => () => {
+    // Leaving the page makes the delete final straight away.
+    const p = pendingRef.current
+    if (p) { clearTimeout(p.timer); pendingRef.current = null; p.items.forEach((it) => deleteAlbumRows(it.album.id, p.cancelListing)) }
+  }, [])
   const [followingCount, setFollowingCount] = useState(0)
   const [followersCount, setFollowersCount] = useState(0)
   const [ratingInfo, setRatingInfo] = useState({ average: 0, count: 0 })
@@ -309,39 +341,117 @@ function ProfilePage() {
     refreshRarity(withUpdate)
   }
 
-  async function handleDeleteAlbum(idToDelete) {
-    // Deleting an album detaches its listing rather than removing it, which
-    // would leave a live listing with no record behind it. Check the database
-    // (not just what this page loaded) and ask for the listing to come down first.
+  // Carries out a pending delete now (timer ran out, or another delete is starting).
+  async function commitPendingDelete() {
+    const p = pendingRef.current
+    if (!p) return
+    clearTimeout(p.timer)
+    pendingRef.current = null
+    setPendingDelete(null)
+    const failed = []
+    for (const it of p.items) {
+      const result = await deleteAlbumRows(it.album.id, p.cancelListing)
+      if (!result.ok) { console.error('Error deleting album:', result.error); failed.push({ it, error: result.error }) }
+    }
+    if (failed.length) {
+      window.alert(`Could not delete ${failed.map((x) => `"${x.it.album.title}"`).join(', ')}: ${failed[0].error} ${failed.length === 1 ? 'It has' : 'They have'} been put back on your shelf.`)
+      setAlbums((cur) => {
+        const next = [...cur]
+        failed.forEach(({ it }) => {
+          if (!next.some((a) => a && a.id === it.album.id)) next.splice(Math.min(it.index, next.length), 0, it.album)
+        })
+        return next
+      })
+    }
+    refreshRarity(albumsRef.current)
+  }
+
+  function undoDelete() {
+    const p = pendingRef.current
+    if (!p) return
+    clearTimeout(p.timer)
+    pendingRef.current = null
+    setPendingDelete(null)
+    setAlbums((cur) => {
+      const next = [...cur]
+      ;[...p.items].sort((x, y) => x.index - y.index).forEach((it) => {
+        if (!next.some((a) => a && a.id === it.album.id)) next.splice(Math.min(it.index, next.length), 0, it.album)
+      })
+      return next
+    })
+  }
+
+  // Delete = hide now, really delete after a short Undo window. A listed album asks once whether
+  // to cancel its listing too (the caller can pass cancelListing when it has already asked).
+  async function handleDeleteAlbum(idToDelete, opts = {}) {
+    await commitPendingDelete()
+    const index = albumsRef.current.findIndex((a) => a && a.id === idToDelete)
+    if (index < 0) return
+    const album = albumsRef.current[index]
+
     const { data: openListings, error: listingError } = await supabase
       .from('listings')
       .select('id')
       .eq('album_id', idToDelete)
       .eq('status', 'active')
       .limit(1)
-
     if (listingError) {
       console.error('Error checking listings before delete:', listingError.message)
       window.alert('Could not check this album before deleting it. Please try again.')
       return
     }
-    if (openListings && openListings.length > 0) {
-      window.alert('This album has an active listing. Take the listing down first, then delete it.')
-      return
+    let cancelListing = !!opts.cancelListing
+    if (openListings && openListings.length > 0 && !cancelListing) {
+      if (!window.confirm(`"${album.title}" is listed on the marketplace. Cancel the listing and delete the album?`)) return
+      cancelListing = true
     }
 
-    const { error } = await supabase.from('albums').delete().eq('id', idToDelete)
-
-    if (error) {
-      console.error('Error deleting album:', error.message)
-      window.alert('Could not delete this album. Please try again.')
-      return
-    }
-
-    const remaining = albums.filter((album) => album.id !== idToDelete)
-    setAlbums(remaining)
+    setAlbums((cur) => cur.filter((a) => !(a && a.id === idToDelete)))
     setSelectedAlbum((current) => (current && current.id === idToDelete ? null : current))
-    refreshRarity(remaining)
+    const timer = setTimeout(commitPendingDelete, UNDO_DELETE_MS)
+    pendingRef.current = { items: [{ album, index }], cancelListing, timer }
+    setPendingDelete({ title: album.title, count: 1 })
+  }
+
+  // Deletes every selected album at once, with one Undo.
+  async function handleBulkDelete() {
+    const picked = selectedAlbums
+    if (picked.length === 0) return
+    await commitPendingDelete()
+    const ids = picked.map((a) => a.id)
+    const { data: openListings, error: listingError } = await supabase
+      .from('listings')
+      .select('album_id')
+      .in('album_id', ids)
+      .eq('status', 'active')
+    if (listingError) {
+      window.alert('Could not check these albums before deleting them. Please try again.')
+      return
+    }
+    const listedCount = new Set((openListings || []).map((r) => r.album_id)).size
+    const msg = `Delete ${picked.length} album${picked.length === 1 ? '' : 's'}?` +
+      (listedCount > 0 ? ` ${listedCount} ${listedCount === 1 ? 'is' : 'are'} listed on the marketplace and ${listedCount === 1 ? 'that listing' : 'those listings'} will be cancelled.` : '') +
+      ' You can undo for a few seconds.'
+    if (!window.confirm(msg)) return
+
+    const items = picked
+      .map((album) => ({ album, index: albumsRef.current.findIndex((a) => a && a.id === album.id) }))
+      .filter((it) => it.index >= 0)
+    const idSet = new Set(items.map((it) => it.album.id))
+    setAlbums((cur) => cur.filter((a) => !(a && idSet.has(a.id))))
+    setSelectedAlbum((current) => (current && idSet.has(current.id) ? null : current))
+    setSelectedIds(new Set())
+    setSelectMode(false)
+    const timer = setTimeout(commitPendingDelete, UNDO_DELETE_MS)
+    pendingRef.current = { items, cancelListing: listedCount > 0, timer }
+    setPendingDelete({ title: items[0]?.album.title || '', count: items.length })
+  }
+
+  function handleBulkListed({ count, listingIds }) {
+    setBulkListOpen(false)
+    setSelectMode(false)
+    setSelectedIds(new Set())
+    setBulkResult({ message: `Listed ${count} album${count === 1 ? '' : 's'} for sale`, listingUndo: listingIds })
   }
 
   async function handleImportAlbums(albumsToImport) {
@@ -405,10 +515,9 @@ function ProfilePage() {
     setTab(next)
   }
 
-  function startEditAlbum(album) {
-    setEditingAlbum(album)
-    setShowAddAlbum(true)
-    setTimeout(() => document.getElementById('shelf')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
+  function startEditAlbum(album, opts = {}) {
+    setEditingAlbum(opts.identify ? { ...album, __identify: true } : album)
+    // Editing opens in a side panel next to the shelf; the shelf stays where it is.
   }
 
   // Visitor action on the details panel: put this record on the viewer's own
@@ -430,7 +539,7 @@ function ProfilePage() {
       let rank = 1
       while (taken.has(rank) && rank <= MAX_WISHLIST_RANK) rank += 1
       if (rank > MAX_WISHLIST_RANK) {
-        alert('Your Most wanted list is full (25). Remove one to add another.')
+        alert('Your Most Wanted list is full (25). Remove one to add another.')
         return
       }
 
@@ -524,7 +633,11 @@ function ProfilePage() {
   // Sorting by pressing year groups the whole shelf under year headings, so it starts from
   // every album (the rarest-15 strip is only a highlight, not a separate shelf).
   const groupByYear = shelfSort === 'pressingOld' || shelfSort === 'pressingNew'
-  const visibleRest = (groupByYear ? realAlbums : restOfShelf)
+  // Albums whose exact pressing has not been matched yet (own shelf only; wishlist items are not on it).
+  const needsId = (a) => a.isInCollection !== false && a.pressingStatus !== 'confirmed' && a.pressingStatus !== 'verified'
+  const needsIdCount = realAlbums.filter(needsId).length
+  const visibleRest = (groupByYear || needsIdOnly ? realAlbums : restOfShelf)
+    .filter((a) => !needsIdOnly || needsId(a))
     .filter((a) => !genreFilter || a.genre === genreFilter)
     .filter((a) => !tagFilter || (a.specialTags || []).includes(tagFilter))
     .filter((a) => !pressingYearFilter || (pressingYearFilter === 'unknown' ? !pressYear(a) : String(pressYear(a)) === pressingYearFilter))
@@ -536,9 +649,23 @@ function ProfilePage() {
     .sort(sorters[shelfSort] || sorters.recent)
 
   // Bulk edit helpers. Only owned albums can be picked (wishlist items are not on the shelf).
-  const filtersActive = !!(genreFilter || tagFilter || pressingYearFilter || normalizedSearch)
+  const filtersActive = !!(genreFilter || tagFilter || pressingYearFilter || normalizedSearch || needsIdOnly)
   const pickable = (a) => a && a.isInCollection !== false
   const selectedAlbums = realAlbums.filter((a) => selectedIds.has(a.id) && pickable(a))
+  const albumForm = (
+    <AddAlbumForm
+      onAddAlbum={async (album) => { const result = await handleAddAlbum(album); if (result?.ok !== false) setShowAddAlbum(false); return result }}
+      onUpdateAlbum={(album) => { handleUpdateAlbum(album); setShowAddAlbum(false) }}
+      editingAlbum={editingAlbum}
+      onCancelEdit={() => { setEditingAlbum(null); setShowAddAlbum(false) }}
+      existingTitles={existingTitles}
+      existingArtists={existingArtists}
+      existingLabels={existingLabels}
+      existingPressingCountries={existingPressingCountries}
+      existingAlbums={realAlbums.filter((a) => a.isInCollection !== false)}
+    />
+  )
+
   const shownForSelectAll = [...(filtersActive || groupByYear ? [] : topRarest), ...visibleRest].filter(pickable)
 
   function toggleSelect(album) {
@@ -573,6 +700,12 @@ function ProfilePage() {
   async function handleBulkUndo() {
     if (!bulkResult) return
     setBulkUndoing(true)
+    if (bulkResult.listingUndo) {
+      await undoBulkList(bulkResult.listingUndo)
+      setBulkUndoing(false)
+      setBulkResult(null)
+      return
+    }
     const restored = await undoBulkEdit(bulkResult.undo, user.id)
     const reverted = albums.map((a) => (a && restored.has(a.id) ? { ...a, ...restored.get(a.id) } : a))
     setAlbums(reverted)
@@ -752,7 +885,6 @@ function ProfilePage() {
                           title="Delete"
                           onClick={(e) => {
                             e.stopPropagation()
-                            if (!window.confirm(`Delete "${a.title}" from your shelf? This can't be undone.`)) return
                             handleDeleteAlbum(a.id)
                           }}
                           className="w-6 h-6 rounded-full border-0 bg-black/70 text-white text-base leading-none cursor-pointer hover:bg-accent hover:text-bg"
@@ -799,23 +931,15 @@ function ProfilePage() {
             onExport={handleExportShelf}
             selectMode={selectMode}
             onToggleSelect={() => (selectMode ? stopSelecting() : startSelecting())}
+            needsIdCount={needsIdCount}
+            needsIdOnly={needsIdOnly}
+            onToggleNeedsId={() => setNeedsIdOnly((v) => !v)}
           />
 
-          {isOwnProfile && (showAddAlbum || editingAlbum) && (
+          {isOwnProfile && showAddAlbum && !editingAlbum && (
             <div className="pb-4 border-b border-border">
-              <AddAlbumForm
-                onAddAlbum={async (album) => { const result = await handleAddAlbum(album); if (result?.ok !== false) setShowAddAlbum(false); return result }}
-                onUpdateAlbum={(album) => { handleUpdateAlbum(album); setShowAddAlbum(false) }}
-                editingAlbum={editingAlbum}
-                onCancelEdit={() => { setEditingAlbum(null); setShowAddAlbum(false) }}
-                existingTitles={existingTitles}
-                existingArtists={existingArtists}
-                existingLabels={existingLabels}
-                existingPressingCountries={existingPressingCountries}
-              />
-              {!editingAlbum && (
-                <button onClick={() => setShowAddAlbum(false)} className="text-xs text-text-muted bg-transparent border-0 cursor-pointer p-0">Cancel</button>
-              )}
+              {albumForm}
+              <button onClick={() => setShowAddAlbum(false)} className="text-xs text-text-muted bg-transparent border-0 cursor-pointer p-0">Cancel</button>
             </div>
           )}
 
@@ -882,6 +1006,8 @@ function ProfilePage() {
               onSelectAll={() => setSelectedIds(new Set(shownForSelectAll.map((a) => a.id)))}
               onClear={() => setSelectedIds(new Set())}
               onEdit={() => setBulkOpen(true)}
+              onList={() => setBulkListOpen(true)}
+              onDelete={handleBulkDelete}
               onDone={stopSelecting}
             />
           )}
@@ -893,7 +1019,13 @@ function ProfilePage() {
               onApplied={handleBulkApplied}
             />
           )}
-          {isOwnProfile && bulkResult && !bulkOpen && !selectMode && (
+          {isOwnProfile && bulkListOpen && selectedAlbums.length > 0 && (
+            <BulkListModal albums={selectedAlbums} userId={user.id} onClose={() => setBulkListOpen(false)} onListed={handleBulkListed} />
+          )}
+          {isOwnProfile && pendingDelete && (
+            <BulkToast message={pendingDelete.count > 1 ? `Deleted ${pendingDelete.count} albums` : `Deleted \u201c${pendingDelete.title}\u201d`} onUndo={undoDelete} onDismiss={commitPendingDelete} busy={false} />
+          )}
+          {isOwnProfile && bulkResult && !pendingDelete && !bulkOpen && !selectMode && (
             <BulkToast message={bulkResult.message} onUndo={handleBulkUndo} onDismiss={() => setBulkResult(null)} busy={bulkUndoing} />
           )}
         </div>
@@ -980,9 +1112,18 @@ function ProfilePage() {
 
       {/* Narrow-screen fallback for the shelf's selected album — at lg+ the
           sticky panel above already handles it, so this renders nothing. */}
-      {selectedAlbum && (
+      {isOwnProfile && editingAlbum && (
+        <SidePanel onClose={() => { setEditingAlbum(null); setShowAddAlbum(false) }} width={520} dismissible={false}>
+          <div className="p-5 pt-12">
+            <p className="m-0 mb-3 font-mono text-[10px] tracking-wider uppercase text-text-muted">Edit album</p>
+            {albumForm}
+          </div>
+        </SidePanel>
+      )}
+
+      {selectedAlbum && !editingAlbum && (
         <SidePanel onClose={() => setSelectedAlbum(null)} width={480} overlayOnly>
-          <AlbumDetailContent key={selectedAlbum.id} album={selectedAlbum} isOwnAlbum={isOwnProfile} />
+          <AlbumDetailContent key={selectedAlbum.id} album={selectedAlbum} isOwnAlbum={isOwnProfile} onIdentify={isOwnProfile ? () => { startEditAlbum(selectedAlbum, { identify: true }); setSelectedAlbum(null) } : null} />
           {isOwnProfile && (
             <div className="border-t border-border p-5">
               <DeleteAlbumButton key={selectedAlbum.id} album={selectedAlbum} onDelete={handleDeleteAlbum} />

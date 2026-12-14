@@ -57,7 +57,7 @@ function WishlistPanel({ isOwnProfile, wishlist, requests = null }) {
   return (
     <div className="mt-8 max-w-lg">
       <div className="flex items-center justify-between mb-3">
-        <h2 className="m-0 font-serif italic font-normal text-[28px] leading-tight text-text">{isOwnProfile ? 'My Most Wanted' : 'Their wishlist'}</h2>
+        <h2 className="m-0 font-serif italic font-normal text-[28px] leading-tight text-text">{isOwnProfile ? 'My Most Wanted' : 'Their Most Wanted'}</h2>
         {isOwnProfile && !showAddToWishlist && (
           <button
             onClick={() => setShowAddToWishlist(true)}
@@ -69,15 +69,15 @@ function WishlistPanel({ isOwnProfile, wishlist, requests = null }) {
       </div>
       <div className="bg-surface border border-border rounded p-4 font-sans">
       <p className="text-xs text-text-faint mb-3">
-        {isOwnProfile ? 'Ranked by how much you want it — 1 is your most coveted. Set a price alert on any item to hear when a copy at your price and grade is listed. Choose the exact pressing with Find on Discogs and your want counts toward that pressing, not just the album.' : 'Their top-ranked wishlist.'}
+        {isOwnProfile ? 'Ranked by how much you want it — 1 is your most coveted. Set a price alert on any item to hear when a copy at your price and grade is listed. Choose the exact pressing with Find on Discogs and your want counts toward that pressing, not just the album.' : 'Their top-ranked Most Wanted.'}
       </p>
 
       {isOwnProfile && showAddToWishlist && (
         <div className="mb-4 pb-4 border-b border-border">
           <div className="flex items-center gap-2.5 mb-3 text-text-muted text-sm">
             <label>Rank:</label>
-            <select value={wishlistRank} onChange={(e) => setWishlistRank(e.target.value)} className={`bg-bg border text-text px-2.5 py-1.5 rounded text-sm ${wishlistRank === '' ? 'border-accent' : 'border-border'}`}>
-              <option value="">Choose a rank</option>
+            <select value={wishlistRank} onChange={(e) => setWishlistRank(e.target.value)} className="bg-bg border border-border text-text px-2.5 py-1.5 rounded text-sm">
+              <option value="">{availableRanks.length ? `Next open spot (#${availableRanks[0]})` : 'List is full'}</option>
               {availableRanks.map((r) => <option key={r} value={r}>#{r}</option>)}
             </select>
             <button
@@ -109,7 +109,7 @@ function WishlistPanel({ isOwnProfile, wishlist, requests = null }) {
       {wishlistItems.length > 3 && (
         <input
           type="text"
-          placeholder="Search wishlist..."
+          placeholder="Search Most Wanted..."
           value={wishlistSearch}
           onChange={(e) => setWishlistSearch(e.target.value)}
           className="bg-bg border border-border text-text px-2.5 py-1.5 rounded text-xs w-full mb-3"
@@ -118,7 +118,7 @@ function WishlistPanel({ isOwnProfile, wishlist, requests = null }) {
 
       {publicWishlistItems.length === 0 ? (
         <p className="text-text-muted text-sm">
-          {isOwnProfile ? 'Nothing here yet — add your first album above.' : 'Their wishlist is empty.'}
+          {isOwnProfile ? 'Nothing here yet — add your first album above.' : 'Their Most Wanted list is empty.'}
         </p>
       ) : (
         <div className="flex flex-col gap-1.5">

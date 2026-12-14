@@ -29,7 +29,7 @@ function ShelfDetailPanel({ album, onClose, isOwnAlbum, onEdit, onMoveToCrate, o
 
       {album ? (
         <>
-          <AlbumDetailContent key={album.id} album={album} onClose={onClose} isOwnAlbum={isOwnAlbum} />
+          <AlbumDetailContent key={album.id} album={album} onClose={onClose} isOwnAlbum={isOwnAlbum} onIdentify={isOwnAlbum && onEdit ? () => onEdit(album, { identify: true }) : null} />
           <div className="border-t border-border p-5 flex flex-col gap-2 font-sans">
             {isOwnAlbum ? (
               <>
@@ -45,7 +45,7 @@ function ShelfDetailPanel({ album, onClose, isOwnAlbum, onEdit, onMoveToCrate, o
                 disabled={addedToMostWanted}
                 className="min-h-11 bg-text text-bg border-0 text-sm cursor-pointer disabled:opacity-50 disabled:cursor-default"
               >
-                {addedToMostWanted ? 'Added to your Most wanted' : 'Add to my Most wanted'}
+                {addedToMostWanted ? 'Added to your Most Wanted' : 'Add to my Most Wanted'}
               </button>
             )}
           </div>

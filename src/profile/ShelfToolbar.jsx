@@ -20,7 +20,8 @@ function ShelfToolbar({
   pressingYear, setPressingYear, pressingYears = [], hasUnconfirmedYear = false,
   tag = '', setTag = () => {}, tags = [],
   shelfView, setShelfView, isOwnProfile, onAddOne, onScan, onImport, onExport, disabled,
-  selectMode = false, onToggleSelect = () => {}
+  selectMode = false, onToggleSelect = () => {},
+  needsIdCount = 0, needsIdOnly = false, onToggleNeedsId = () => {}
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const run = (fn) => () => { setMenuOpen(false); fn() }
@@ -47,6 +48,16 @@ function ShelfToolbar({
           <option value="">Special tag</option>
           {tags.map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
+      )}
+      {isOwnProfile && (needsIdCount > 0 || needsIdOnly) && (
+        <button
+          onClick={onToggleNeedsId}
+          aria-pressed={needsIdOnly}
+          title="Albums whose exact pressing has not been matched yet"
+          className={`min-h-11 px-3.5 border text-sm cursor-pointer ${needsIdOnly ? 'bg-text text-bg border-text' : 'bg-surface text-text border-border-strong'}`}
+        >
+          {needsIdOnly ? 'Showing: needs pressing ID' : `Needs pressing ID (${needsIdCount})`}
+        </button>
       )}
       <select value={pressingYear} onChange={(e) => setPressingYear(e.target.value)} disabled={disabled} className={field} aria-label="Pressing year">
         <option value="">Pressing year</option>

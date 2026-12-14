@@ -90,7 +90,7 @@ function NotificationBell() {
   // reconstructs the same text those rows always showed.
   function displayText(n) {
     if (n.message) return n.message
-    return `${n.profiles?.display_name || 'Someone'} added ${n.album_title} by ${n.album_artist} — on your wishlist!`
+    return `${n.profiles?.display_name || 'Someone'} added ${n.album_title} by ${n.album_artist} — on your Most Wanted list!`
   }
 
   function NotificationRow({ n }) {

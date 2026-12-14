@@ -6,6 +6,7 @@ import PressingFinder from './marketplace/PressingFinder'
 import SelectedPressingPreview from './marketplace/SelectedPressingPreview'
 import SelectWithCustom from './SelectWithCustom'
 import SpecialTagsInput from './SpecialTagsInput'
+import RunoutPhotoButton from './marketplace/RunoutPhotoButton'
 import { supabase } from './supabaseClient'
 import AcquisitionFields from './history/AcquisitionFields'
 import { EMPTY_ACQUISITION, hasAcquisition } from './history/eventData'
@@ -57,7 +58,8 @@ function AddAlbumForm({
   existingTitles,
   existingArtists,
   existingLabels,
-  existingPressingCountries
+  existingPressingCountries,
+  existingAlbums = []
 }) {
   const [title, setTitle] = useState('')
   const [artist, setArtist] = useState('')
@@ -65,6 +67,7 @@ function AddAlbumForm({
   const [genre, setGenre] = useState('')
   const [subgenre, setSubgenre] = useState('')
   const [imageFile, setImageFile] = useState(null)
+  const [ownCoverOpen, setOwnCoverOpen] = useState(false)
   const [imagePreviewUrl, setImagePreviewUrl] = useState('')
   const [discogsImageUrl, setDiscogsImageUrl] = useState('')
   const [tracklist, setTracklist] = useState(null)
@@ -112,6 +115,9 @@ function AddAlbumForm({
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [purchaseOpen, setPurchaseOpen] = useState(false)
   const [justAdded, setJustAdded] = useState('')
+  // Set when this pressing is already on the shelf; the person decides whether it is a second copy.
+  const [dupWarning, setDupWarning] = useState(null)
+  const dupAck = useRef('')
   const formRef = useRef(null)
   const lastAutoKey = useRef('')
   const lastFilterKey = useRef('')
@@ -126,6 +132,7 @@ function AddAlbumForm({
       setGenre(editingAlbum.genre || '')
       setSubgenre(editingAlbum.subgenre || '')
       setImageFile(null)
+      setOwnCoverOpen(false)
       setImagePreviewUrl(editingAlbum.imageUrl || '')
       setDiscogsImageUrl('')
       setTracklist(editingAlbum.tracklist || null)
@@ -158,12 +165,14 @@ function AddAlbumForm({
   }, [editingAlbum])
 
   function resetForm() {
+    setDupWarning(null)
     setTitle('')
     setArtist('')
     setYear('')
     setGenre('')
     setSubgenre('')
     setImageFile(null)
+    setOwnCoverOpen(false)
     setImagePreviewUrl('')
     setDiscogsImageUrl('')
     setTracklist(null)
@@ -437,7 +446,7 @@ function AddAlbumForm({
     await loadVersions(results, false)
   }
 
-  async function handleSelectRelease(result) {
+  async function handleSelectRelease(result, extra = {}) {
     setDiscogsLoadingId(result.id)
     setDiscogsError('')
 
@@ -457,7 +466,8 @@ function AddAlbumForm({
     if (release.genre) setGenre(release.genre)
     setLabel(release.label || label)
     setPressingCountry(release.pressingCountry || pressingCountry)
-    if (release.matrixNumber) setMatrixNumber(release.matrixNumber)
+    // What the person read off their own record is kept; Discogs only fills an empty box.
+    if (release.matrixNumber && !matrixNumber.trim() && !deadwax.trim()) setMatrixNumber(release.matrixNumber)
     // Pressing identification (only present once the lookup function is updated).
     if (release.catalogNumber) setCatalogNumber(release.catalogNumber)
     if (release.format) setFormat(release.format)
@@ -472,7 +482,8 @@ function AddAlbumForm({
       styles: release.styles || '',
       discogsHave: release.discogsHave ?? null,
       discogsWant: release.discogsWant ?? null,
-      pressingStatus: 'confirmed'
+      // 'verified' when the runout they typed matched this pressing's Discogs runout text.
+      pressingStatus: extra.runout === 'match' ? 'verified' : 'confirmed'
     })
 
     if (release.coverImageUrl && !imageFile) {
@@ -516,6 +527,24 @@ function AddAlbumForm({
       setSubmitError(`Copy number ${copyNumber} is higher than the edition size of ${editionSize}. Check both numbers.`)
       return
     }
+
+    // Already own this exact pressing? Say so before adding a second copy by accident.
+    if (!editingAlbum) {
+      const same = (a, b) => String(a || '').toLowerCase().replace(/[^a-z0-9]+/g, '') === String(b || '').toLowerCase().replace(/[^a-z0-9]+/g, '')
+      const releaseId = discogsMeta.discogsReleaseId
+      const dup = (existingAlbums || []).find((a) => {
+        if (releaseId && a.discogsReleaseId && String(a.discogsReleaseId) === String(releaseId)) return true
+        if (!same(a.title, title) || !same(a.artist, artist)) return false
+        if (catalogNumber.trim() && a.catalogNumber && same(a.catalogNumber, catalogNumber)) return true
+        return !!(matrixNumber.trim() && a.matrixNumber && same(a.matrixNumber, matrixNumber))
+      })
+      const dupKey = dup ? `${dup.id}|${releaseId || ''}|${catalogNumber}|${matrixNumber}` : ''
+      if (dup && dupAck.current !== dupKey) {
+        setDupWarning({ key: dupKey, what: [dup.title, dup.artist].filter(Boolean).join(' \u2014 '), detail: [dup.pressingYear || dup.year, dup.pressingCountry, dup.label, dup.catalogNumber].filter(Boolean).join(' \u00b7 ') })
+        return
+      }
+    }
+    setDupWarning(null)
 
     const albumData = {
       title: title,
@@ -588,6 +617,14 @@ function AddAlbumForm({
   }
   // The effects below call the newest handlers, not the ones from the render that scheduled them.
   latest.current = { search: handleDiscogsSearch, more: handleLoadMore }
+
+  // "Identify this pressing" from the shelf: open the album for editing and go straight to the Discogs search.
+  const identifyId = editingAlbum && editingAlbum.__identify ? editingAlbum.id : null
+  useEffect(() => {
+    if (!identifyId) return undefined
+    const t = setTimeout(() => { if (latest.current.search) latest.current.search() }, 400)
+    return () => clearTimeout(t)
+  }, [identifyId])
 
   // Results appear on their own: once a title and artist are in and the typing pauses, search Discogs.
   useEffect(() => {
@@ -853,6 +890,15 @@ function AddAlbumForm({
           onChange={(event) => { setDeadwax(event.target.value); setMatrixNumber(event.target.value) }}
           className={`${inputClass} w-72`}
         />
+        <RunoutPhotoButton
+          className="basis-full"
+          onText={(t, lines) => {
+            setDeadwax(t)
+            setMatrixNumber(t)
+            // With no title or artist yet, the etching alone can find the pressing on Discogs.
+            if (!title.trim() && !artist.trim() && lines[0]) searchByRunout(lines[0].text)
+          }}
+        />
       </div>
       <div className="flex gap-2.5 items-center mb-2.5 flex-wrap">
         <input type="text" placeholder="Catalog number (e.g. MFSL 1-301)" value={catalogNumber} onChange={(event) => setCatalogNumber(event.target.value)} className={inputClass} />
@@ -919,14 +965,25 @@ function AddAlbumForm({
         </div>
       )}
       <div className="flex gap-2.5 items-center mb-2.5 flex-wrap">
-        <input
-          type="file"
-          accept="image/*"
-          onChange={handleFileChange}
-          className="text-text-muted font-sans text-sm"
-        />
-        {imagePreviewUrl && (
-          <img src={imagePreviewUrl} alt="Preview" className="w-10 h-10 object-cover rounded" />
+        {/* The Discogs cover is used automatically; the file picker only shows when there is no cover yet or the person asks for it. */}
+        {imagePreviewUrl && !imageFile && !ownCoverOpen ? (
+          <>
+            <img src={imagePreviewUrl} alt="Cover" className="w-10 h-10 object-cover rounded" />
+            <button type="button" onClick={() => setOwnCoverOpen(true)} className="font-sans text-sm text-text-muted bg-transparent border-0 p-0 cursor-pointer underline">Use my own cover photo</button>
+          </>
+        ) : (
+          <>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={handleFileChange}
+              aria-label="Cover photo"
+              className="text-text-muted font-sans text-sm"
+            />
+            {imagePreviewUrl && (
+              <img src={imagePreviewUrl} alt="Preview" className="w-10 h-10 object-cover rounded" />
+            )}
+          </>
         )}
         <button
           type="submit"
@@ -945,6 +1002,24 @@ function AddAlbumForm({
           </button>
         )}
       </div>
+      {dupWarning && (
+        <div role="alert" className="font-sans text-sm border border-[#b7791f] rounded p-3 mt-1 mb-2 bg-bg">
+          <p className="m-0 font-semibold text-text">You already have this pressing</p>
+          <p className="m-0 mt-0.5 text-text-muted">{dupWarning.what}{dupWarning.detail ? ` (${dupWarning.detail})` : ''}. Add it again as a second copy?</p>
+          <div className="flex gap-2 mt-2">
+            <button
+              type="button"
+              onClick={() => { dupAck.current = dupWarning.key; setDupWarning(null); if (formRef.current) formRef.current.requestSubmit() }}
+              className="bg-accent text-bg border-0 px-3 py-1.5 rounded text-sm cursor-pointer"
+            >
+              Add second copy
+            </button>
+            <button type="button" onClick={() => setDupWarning(null)} className="bg-transparent border border-border text-text-muted px-3 py-1.5 rounded text-sm cursor-pointer">
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
       {submitError && (
         <p role="alert" className="font-sans text-sm text-[#b7791f] mt-1 mb-2">
           Couldn&rsquo;t save this album: {submitError} Everything you entered is still here, so you can try again.
