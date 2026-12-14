@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import RecordCard from '../RecordCard'
-import { groupByAlbum } from '../marketplace/pressings'
+import { groupByAlbum, pressingSignature } from '../marketplace/pressings'
 
 // The "Grid" view: a four-across cover grid. Search / sort / filter live in
 // the shelf toolbar above it, so this only draws what it is given.
@@ -35,6 +35,12 @@ function PressingStack({ items, renderCard }) {
   // What tells this pressing apart from the others in the stack.
   const front = items[cur] || {}
   const detail = [front.pressingYear || front.year, front.pressingCountry, front.label].filter(Boolean).join(' · ')
+  const [listOpen, setListOpen] = useState(false)
+  // Are these several copies of one pressing, or different pressings of the same album?
+  const kindOf = (it) => (it.discogsReleaseId ? `d${it.discogsReleaseId}` : `s${pressingSignature(it)}`)
+  const distinct = new Set(items.map(kindOf)).size
+  const noun = distinct === 1 ? 'copy' : distinct === n ? 'pressing' : 'version'
+  const nounPlural = distinct === 1 ? 'copies' : distinct === n ? 'pressings' : 'versions'
 
   function flip(delta, e) {
     e.stopPropagation()
@@ -63,13 +69,34 @@ function PressingStack({ items, renderCard }) {
       <div className="relative">{renderCard(items[cur])}</div>
       </div>
       <div className={bar} style={{ marginRight: pad }}>
-        <button type="button" aria-label="Previous pressing" className={arrow} onClick={(e) => flip(-1, e)}>&lsaquo;</button>
-        <div className="min-w-0 flex-1 text-center font-sans leading-tight">
-          <p className="m-0 text-[11px] font-semibold text-text whitespace-nowrap">Pressing {cur + 1} of {n}</p>
+        <button type="button" aria-label={`Previous ${noun}`} className={arrow} onClick={(e) => flip(-1, e)}>&lsaquo;</button>
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); setListOpen((v) => !v) }}
+          aria-expanded={listOpen}
+          title={`See all ${n} ${nounPlural}`}
+          className="min-w-0 flex-1 text-center font-sans leading-tight bg-transparent border-0 p-0 cursor-pointer"
+        >
+          <p className="m-0 text-[11px] font-semibold text-text whitespace-nowrap">{n} {nounPlural} &middot; {cur + 1} of {n}</p>
           {detail && <p className="m-0 text-[10px] text-text-muted truncate">{detail}</p>}
-        </div>
-        <button type="button" aria-label="Next pressing" className={arrow} onClick={(e) => flip(1, e)}>&rsaquo;</button>
+        </button>
+        <button type="button" aria-label={`Next ${noun}`} className={arrow} onClick={(e) => flip(1, e)}>&rsaquo;</button>
       </div>
+      {listOpen && (
+        <ul className="list-none m-0 mt-1 p-0 border border-border rounded bg-surface font-sans" style={{ marginRight: pad }}>
+          {items.map((it, i) => (
+            <li key={it.id ?? i}>
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); setIdx(i); setListOpen(false) }}
+                className={`w-full text-left px-2 py-1.5 text-[11px] bg-transparent border-0 cursor-pointer hover:bg-bg ${i === cur ? 'text-accent font-semibold' : 'text-text'}`}
+              >
+                {[it.pressingYear || it.year, it.pressingCountry, it.label, it.catalogNumber].filter(Boolean).join(' · ') || `${noun[0].toUpperCase()}${noun.slice(1)} ${i + 1}`}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }
@@ -92,8 +119,7 @@ function ShelfAlbumGrid({ albums, isOwnProfile, onDelete, onEdit, onSelect, stac
         listing={album?.listing}
         rarityRank={album?.rarityRank}
         rarityBreakdown={album?.rarityBreakdown}
-        onDelete={isOwnProfile && !selectMode ? () => onDelete(album.id) : undefined}
-        onEdit={isOwnProfile && !selectMode ? (e) => { e.stopPropagation(); onEdit(album) } : undefined}
+        // Edit and delete live in the detail panel (and in Select mode), not on every cover.
         onClick={() => (selectMode ? onToggle(album) : onSelect(album))}
       />
     )

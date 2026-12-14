@@ -635,7 +635,12 @@ function ProfilePage() {
   // Albums whose exact pressing has not been matched yet (own shelf only; wishlist items are not on it).
   const needsId = (a) => a.isInCollection !== false && a.pressingStatus !== 'confirmed' && a.pressingStatus !== 'verified'
   const needsIdCount = realAlbums.filter(needsId).length
-  const visibleRest = (groupByYear || needsIdOnly ? realAlbums : restOfShelf)
+  // One number for "how many albums" everywhere on the shelf: albums you own, wishlist items excluded.
+  const ownedCount = realAlbums.filter((a) => a.isInCollection !== false).length
+  const filtersActive = !!(genreFilter || tagFilter || pressingYearFilter || normalizedSearch || needsIdOnly)
+  // The rarest-15 row is the opening of the shelf; any search, filter or grouping shows plain results across everything.
+  const showStrip = !filtersActive && !groupByYear
+  const visibleRest = (groupByYear || filtersActive ? realAlbums : restOfShelf)
     .filter((a) => !needsIdOnly || needsId(a))
     .filter((a) => !genreFilter || a.genre === genreFilter)
     .filter((a) => !tagFilter || (a.specialTags || []).includes(tagFilter))
@@ -648,7 +653,6 @@ function ProfilePage() {
     .sort(sorters[shelfSort] || sorters.recent)
 
   // Bulk edit helpers. Only owned albums can be picked (wishlist items are not on the shelf).
-  const filtersActive = !!(genreFilter || tagFilter || pressingYearFilter || normalizedSearch || needsIdOnly)
   const pickable = (a) => a && a.isInCollection !== false
   const selectedAlbums = realAlbums.filter((a) => selectedIds.has(a.id) && pickable(a))
   const albumForm = (
@@ -833,77 +837,12 @@ function ProfilePage() {
             <WelcomeChecklist userId={user.id} albumCount={realAlbums.length} activeListingsCount={sellerStats?.activeListings} />
           )}
 
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1">
-              <h2 className={sectionHeading}>{isOwnProfile ? 'Your shelf' : `${name}'s shelf`}</h2>
-              <div className="text-[13px] leading-snug text-text-muted">
-                {topRarest.length > 0
-                  ? `${topRarest.length === SHELF_TOP_N ? '15 rarest albums' : `The rarest ${topRarest.length === 1 ? 'album' : `${topRarest.length} albums`}`} in ${isOwnProfile ? 'your' : `${name}'s`} collection`
-                  : 'The 15 rarest albums appear here'}
-              </div>
-            </div>
-            {topRarest.length > 0 && (
-              <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
-                {topRarest.map((a, i) => (
-                  // A wrapper, not the button itself, so the edit and delete buttons are not nested inside another button.
-                  <div key={a.id} className="relative aspect-square">
-                    <button
-                      onClick={() => (selectMode ? toggleSelect(a) : setSelectedAlbum(a))}
-                      title={`${a.title} — ${a.artist}`}
-                      className={`relative w-full h-full bg-border bg-cover bg-center p-0 cursor-pointer ${i === 0 ? 'border-2 border-accent' : 'border border-border'} ${selectMode && selectedIds.has(a.id) ? 'outline outline-[3px] outline-accent -outline-offset-[3px]' : ''}`}
-                      style={{ backgroundImage: a.imageUrl ? `url(${a.imageUrl})` : undefined }}
-                    >
-                      {a.rarityRank ? (
-                        <span className="absolute top-1.5 left-1.5 bg-accent text-bg font-mono text-[10px] px-1.5 py-0.5">#{i + 1}</span>
-                      ) : (
-                        <span title="Rarity score pending" className="absolute top-1.5 left-1.5 bg-text-muted text-bg font-mono text-[10px] px-1.5 py-0.5">New</span>
-                      )}
-                    </button>
-                    {selectMode && (
-                      <span
-                        aria-hidden
-                        className={`absolute top-1.5 right-1.5 w-6 h-6 rounded-full border-2 flex items-center justify-center text-sm font-bold pointer-events-none ${selectedIds.has(a.id) ? 'bg-accent border-accent text-bg' : 'bg-black/50 border-white text-transparent'}`}
-                      >
-                        {'\u2713'}
-                      </span>
-                    )}
-                    {isOwnProfile && !selectMode && (
-                      <div className="absolute top-1.5 right-1.5 flex gap-1.5">
-                        <button
-                          type="button"
-                          aria-label={`Edit ${a.title}`}
-                          title="Edit"
-                          onClick={(e) => { e.stopPropagation(); startEditAlbum(a) }}
-                          className="w-6 h-6 rounded-full border-0 bg-black/70 text-white text-sm leading-none cursor-pointer hover:bg-accent hover:text-bg"
-                        >
-                          {'✎'}
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Delete ${a.title}`}
-                          title="Delete"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            handleDeleteAlbum(a.id)
-                          }}
-                          className="w-6 h-6 rounded-full border-0 bg-black/70 text-white text-base leading-none cursor-pointer hover:bg-accent hover:text-bg"
-                        >
-                          {'×'}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
+          <div className="flex items-baseline gap-3 flex-wrap">
+            <h2 className={sectionHeading}>{isOwnProfile ? 'Your shelf' : `${name}'s shelf`}</h2>
+            <span className="text-[13px] text-text-muted">
+              {filtersActive ? `${visibleRest.length} of ${ownedCount} albums` : `${ownedCount} album${ownedCount === 1 ? '' : 's'}`}
+            </span>
           </div>
-
-          {realAlbums.length > 0 && (
-            <div className="flex flex-col gap-1 border-t border-border pt-6">
-              <h3 className="m-0 font-serif italic font-normal text-[22px]">The rest of the shelf</h3>
-              <span className="text-[13px] text-text-muted">{restOfShelf.length} album{restOfShelf.length === 1 ? '' : 's'}</span>
-            </div>
-          )}
 
           <ShelfToolbar
             search={collectionSearch}
@@ -942,6 +881,46 @@ function ProfilePage() {
             </div>
           )}
 
+          {showStrip && topRarest.length > 0 && (
+            <div className="flex flex-col gap-3">
+              <p className="m-0 font-mono text-[10px] tracking-wider uppercase text-text-muted">
+                {topRarest.length === SHELF_TOP_N ? 'Rarest 15' : `Rarest ${topRarest.length}`}
+                <span className="normal-case tracking-normal"> &middot; the best of {isOwnProfile ? 'your' : `${name}'s`} shelf</span>
+              </p>
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
+                {topRarest.map((a, i) => (
+                  // A wrapper, not the button itself, so the edit and delete buttons are not nested inside another button.
+                  <div key={a.id} className="relative aspect-square">
+                    <button
+                      onClick={() => (selectMode ? toggleSelect(a) : setSelectedAlbum(a))}
+                      title={`${a.title} — ${a.artist}`}
+                      className={`relative w-full h-full bg-border bg-cover bg-center p-0 cursor-pointer ${i === 0 ? 'border-2 border-accent' : 'border border-border'} ${selectMode && selectedIds.has(a.id) ? 'outline outline-[3px] outline-accent -outline-offset-[3px]' : ''}`}
+                      style={{ backgroundImage: a.imageUrl ? `url(${a.imageUrl})` : undefined }}
+                    >
+                      {a.rarityRank ? (
+                        <span className="absolute top-1.5 left-1.5 bg-accent text-bg font-mono text-[10px] px-1.5 py-0.5">#{i + 1}</span>
+                      ) : (
+                        <span title="Rarity score pending" className="absolute top-1.5 left-1.5 bg-text-muted text-bg font-mono text-[10px] px-1.5 py-0.5">New</span>
+                      )}
+                    </button>
+                    {selectMode && (
+                      <span
+                        aria-hidden
+                        className={`absolute top-1.5 right-1.5 w-6 h-6 rounded-full border-2 flex items-center justify-center text-sm font-bold pointer-events-none ${selectedIds.has(a.id) ? 'bg-accent border-accent text-bg' : 'bg-black/50 border-white text-transparent'}`}
+                      >
+                        {'\u2713'}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+          </div>
+          )}
+
+          {showStrip && topRarest.length > 0 && restOfShelf.length > 0 && (
+            <p className="m-0 font-mono text-[10px] tracking-wider uppercase text-text-muted">Everything else &middot; {restOfShelf.length}</p>
+          )}
+
           {realAlbums.length === 0 ? (
             <ShelfEmptyState
               isOwnProfile={isOwnProfile}
@@ -951,7 +930,7 @@ function ProfilePage() {
             />
           ) : visibleRest.length === 0 ? (
             <p className="text-text-muted font-sans text-sm m-0">
-              {restOfShelf.length === 0 ? 'Every album here is in the rarest 15.' : 'No albums match.'}
+              {restOfShelf.length === 0 && !filtersActive ? '' : 'No albums match.'}
             </p>
           ) : groupByYear ? (
             <div className="flex flex-col gap-8">
