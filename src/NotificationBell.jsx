@@ -22,10 +22,23 @@ const TYPE_ICONS = {
   trade_offer_declined: '✋'
 }
 
+function timeAgo(iso) {
+  if (!iso) return ''
+  const mins = Math.floor((Date.now() - new Date(iso).getTime()) / 60000)
+  if (mins < 1) return 'just now'
+  if (mins < 60) return `${mins}m ago`
+  const hrs = Math.floor(mins / 60)
+  if (hrs < 24) return `${hrs}h ago`
+  const days = Math.floor(hrs / 24)
+  if (days < 7) return `${days}d ago`
+  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
 function NotificationBell() {
   const { user } = useAuth()
   const [notifications, setNotifications] = useState([])
   const [showDropdown, setShowDropdown] = useState(false)
+  const [toast, setToast] = useState(null)
 
   useEffect(() => {
     let cancelled = false
@@ -70,7 +83,31 @@ function NotificationBell() {
       return
     }
 
-    setNotifications(data || [])
+    const rows = data || []
+
+    // Milestones ("50 records on your shelf") are celebrated once as a toast
+    // and then filed away as read. The bell is kept for things that need you.
+    const freshMilestones = rows.filter((n) => n.type === 'milestone' && !n.is_read)
+    if (freshMilestones.length > 0) {
+      const extra = freshMilestones.length - 1
+      setToast(`🎉 ${displayText(freshMilestones[0])}${extra > 0 ? ` (+${extra} more)` : ''}`)
+      setTimeout(() => setToast(null), 7000)
+      supabase
+        .from('notifications')
+        .update({ is_read: true })
+        .in('id', freshMilestones.map((n) => n.id))
+        .then(() => {})
+      for (const n of freshMilestones) n.is_read = true
+    }
+
+    setNotifications(rows)
+  }
+
+  async function markAllRead() {
+    const ids = notifications.filter((n) => !n.is_read).map((n) => n.id)
+    if (ids.length === 0) return
+    await supabase.from('notifications').update({ is_read: true }).in('id', ids)
+    setNotifications(notifications.map((n) => ({ ...n, is_read: true })))
   }
 
   async function markAsRead(notificationId) {
@@ -84,7 +121,9 @@ function NotificationBell() {
     )
   }
 
-  const unreadCount = notifications.filter((n) => !n.is_read).length
+  // Milestones live in the toast, not the bell.
+  const actionable = notifications.filter((n) => n.type !== 'milestone')
+  const unreadCount = actionable.filter((n) => !n.is_read).length
 
   // Older wishlist-match rows predate the generic `message` column, so this
   // reconstructs the same text those rows always showed.
@@ -102,6 +141,7 @@ function NotificationBell() {
       <>
         <span className="mr-1.5">{icon}</span>
         {displayText(n)}
+        <span className="block text-xs text-text-muted mt-0.5">{timeAgo(n.created_at)}</span>
       </>
     )
 
@@ -208,11 +248,30 @@ function NotificationBell() {
 
       {showDropdown && (
         <div className="absolute top-full right-0 mt-2 bg-surface border border-border rounded w-80 max-h-96 overflow-y-auto z-20">
-          {notifications.length === 0 ? (
-            <p className="text-text-muted font-sans text-sm p-4">No notifications yet.</p>
+          {actionable.length === 0 ? (
+            <p className="text-text-muted font-sans text-sm p-4">You're all caught up.</p>
           ) : (
-            notifications.map((n) => <NotificationRow key={n.id} n={n} />)
+            <>
+              {unreadCount > 0 && (
+                <button
+                  onClick={markAllRead}
+                  className="block w-full text-right px-4 py-2 bg-transparent border-0 border-b border-border text-accent font-sans text-xs cursor-pointer"
+                >
+                  Mark all as read
+                </button>
+              )}
+              {actionable.map((n) => <NotificationRow key={n.id} n={n} />)}
+            </>
           )}
+        </div>
+      )}
+      {toast && (
+        <div
+          role="status"
+          onClick={() => setToast(null)}
+          className="fixed left-1/2 -translate-x-1/2 bottom-24 lg:bottom-8 z-50 max-w-sm bg-text text-bg font-sans text-sm px-4 py-3 rounded shadow-lg cursor-pointer"
+        >
+          {toast}
         </div>
       )}
     </div>

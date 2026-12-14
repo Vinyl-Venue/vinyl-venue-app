@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { supabase } from './supabaseClient'
 import { matchKey } from './utils'
 import { loadPriceAverages, dealPercent } from './marketplace/priceStats'
+import { useAuth } from './AuthContext'
 
 const MAX_ITEMS = 15
 const DEAL_THRESHOLD = 15 // % below the platform average before a PRICE event fires
@@ -16,7 +17,7 @@ const TAG_STYLES = {
   TOPIC: 'bg-white/15 text-white',
   SOLD: 'bg-accent text-white',
   ENDING: 'bg-accent text-white',
-  RARE: 'bg-accent text-white',
+  'RARE FIND': 'bg-accent text-white',
   PRICE: 'bg-accent text-white'
 }
 
@@ -35,6 +36,8 @@ function listingLink(listingId, sellerId) {
 function TickerBar() {
   const navigate = useNavigate()
   const location = useLocation()
+  const { user } = useAuth()
+  const userId = user?.id
   const pinned = location.pathname === '/marketplace' || location.pathname.endsWith('/marketplace')
 
   const [items, setItems] = useState([])
@@ -42,6 +45,7 @@ function TickerBar() {
   const averagesRef = useRef(new Map())
   const rankRef = useRef(new Map()) // composite_key -> { rank, title, artist }
   const announcedRef = useRef(new Set())
+  const shelfSeenRef = useRef(new Set()) // one announcement per collector + record
   const recentPushesRef = useRef([])
 
   // Keeps a burst of activity from flooding the bar: at most 8 new items
@@ -82,8 +86,13 @@ function TickerBar() {
     // Shelf additions: row-level security means you only hear about
     // collectors you follow, and only when the album is genuinely rare.
     async function handleShelfAddition(album) {
+      // Your own additions are never news to you.
+      if (album.user_id === userId) return
       const known = rankRef.current.get(matchKey(album.title, album.artist))
       if (!known || known.rank > RARE_SHELF_MAX_RANK) return
+      const seenKey = `${album.user_id}|${matchKey(album.title, album.artist)}`
+      if (shelfSeenRef.current.has(seenKey)) return
+      shelfSeenRef.current.add(seenKey)
 
       const { data: profile } = await supabase
         .from('profiles')
@@ -93,7 +102,7 @@ function TickerBar() {
       if (profile && profile.show_in_ticker === false) return
 
       const name = profile?.display_name || profile?.email?.split('@')[0] || 'A collector'
-      pushItem('RARE', `${name} added ${album.title} to their shelf · rarity #${known.rank}`, `/profile/${album.user_id}`)
+      pushItem('RARE FIND', `${name} added ${album.title} · one of the rarest records on Vinyl Venue`, `/profile/${album.user_id}`)
     }
 
     async function checkEndingSoon() {
@@ -163,7 +172,7 @@ function TickerBar() {
         rankRef.current.set(row.composite_key, { rank: row.rank, title: row.title, artist: row.artist })
         if (!before || before.rank === row.rank) return
         if (Math.min(before.rank, row.rank) > RARE_MOVE_MAX_RANK) return
-        pushItem('RARE', `${row.title} moved #${before.rank} → #${row.rank} in rarity`, `/search?q=${encodeURIComponent(row.title)}`)
+        pushItem('RARE FIND', `${row.title} just became ${row.rank < before.rank ? 'rarer' : 'more common'}`, `/search?q=${encodeURIComponent(row.title)}`)
       })
       .subscribe()
 
@@ -175,20 +184,14 @@ function TickerBar() {
       clearInterval(endingTimer)
       supabase.removeChannel(channel)
     }
-  }, [])
+  }, [userId])
 
   const shell = pinned
     ? 'fixed left-0 right-0 bottom-14 lg:bottom-0 z-30 bg-[#1A1A1A] border-t border-black text-[#E9E7E0]'
     : 'bg-surface border-b border-border text-text-muted'
 
-  if (items.length === 0) {
-    return (
-      <div className={`${shell} py-2 px-4 font-sans text-xs`}>
-        {pinned && <span className="inline-block w-[7px] h-[7px] rounded-full bg-accent mr-2 align-middle animate-pulse" />}
-        Watching the marketplace for activity...
-      </div>
-    )
-  }
+  // Nothing to say, so take up no space. The bar appears when something happens.
+  if (items.length === 0) return null
 
   const trackContent = items.map((item) => (
     <button

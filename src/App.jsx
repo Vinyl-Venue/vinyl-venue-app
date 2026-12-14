@@ -34,6 +34,7 @@ const PrivacyPage = lazy(() => import('./PrivacyPage'))
 const RulesPage = lazy(() => import('./RulesPage'))
 const AdminReportsPage = lazy(() => import('./AdminReportsPage'))
 const AdminErrorsPage = lazy(() => import('./AdminErrorsPage'))
+const SettingsPage = lazy(() => import('./SettingsPage'))
 const EventsPage = lazy(() => import('./events/EventsPage'))
 const EventDashboardPage = lazy(() => import('./events/EventDashboardPage'))
 const EventGuestPage = lazy(() => import('./events/EventGuestPage'))
@@ -76,6 +77,14 @@ function App() {
             element={
               <ProtectedRoute>
                 <EventDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/settings"
+            element={
+              <ProtectedRoute>
+                <SettingsPage />
               </ProtectedRoute>
             }
           />
