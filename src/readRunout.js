@@ -1,18 +1,124 @@
 import { supabase } from './supabaseClient'
-import { downscaleImage } from './readTracklist'
 
-// Runout etchings are small, so keep more detail than the tracklist reader does.
+// Runout etchings are small and low-contrast, so keep more detail than the tracklist reader does.
 const RUNOUT_MAX_SIDE = 2400
 
-// Sends a photo of the runout (dead wax) to the read-runout function.
-// Returns { lines: [{ side, text }], note, error }.
-export async function readRunoutFromPhoto(file) {
-  let image
-  try { image = await downscaleImage(file, RUNOUT_MAX_SIDE) } catch (e) { return { lines: [], note: null, error: e.message } }
-  const { data, error } = await supabase.functions.invoke('read-runout', {
-    body: { imageBase64: image.base64, mediaType: image.mediaType }
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file)
+    const img = new Image()
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img) }
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('That file could not be read as a photo.')) }
+    img.src = url
   })
+}
+
+// Pale etching on shiny black vinyl barely differs from the background. This turns the photo grey,
+// removes uneven lighting (a blurred copy is subtracted) and stretches what is left to full contrast.
+function enhance(canvas) {
+  const w = canvas.width
+  const h = canvas.height
+  const ctx = canvas.getContext('2d')
+  const img = ctx.getImageData(0, 0, w, h)
+  const d = img.data
+  const n = w * h
+  const gray = new Float32Array(n)
+  for (let i = 0; i < n; i++) gray[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]
+
+  let bg = null
+  try {
+    const c2 = document.createElement('canvas')
+    c2.width = w
+    c2.height = h
+    const x2 = c2.getContext('2d')
+    if ('filter' in x2) {
+      x2.filter = `blur(${Math.max(8, Math.round(Math.max(w, h) / 40))}px)`
+      x2.drawImage(canvas, 0, 0)
+      x2.filter = 'none'
+      const b = x2.getImageData(0, 0, w, h).data
+      const arr = new Float32Array(n)
+      let diff = 0
+      for (let i = 0; i < n; i++) {
+        arr[i] = 0.299 * b[i * 4] + 0.587 * b[i * 4 + 1] + 0.114 * b[i * 4 + 2]
+        diff += Math.abs(arr[i] - gray[i])
+      }
+      // If the browser ignored the blur the copy equals the photo and subtracting it would erase everything.
+      if (diff / n > 0.5) bg = arr
+    }
+  } catch { /* no flat-field on this browser; contrast stretch alone still helps */ }
+
+  const val = new Float32Array(n)
+  const hist = new Uint32Array(256)
+  for (let i = 0; i < n; i++) {
+    const v = Math.max(0, Math.min(255, bg ? gray[i] - bg[i] + 128 : gray[i]))
+    val[i] = v
+    hist[v | 0]++
+  }
+  let acc = 0
+  let lo = 0
+  let hi = 255
+  for (let k = 0; k < 256; k++) { acc += hist[k]; if (acc >= n * 0.02) { lo = k; break } }
+  acc = 0
+  for (let k = 255; k >= 0; k--) { acc += hist[k]; if (acc >= n * 0.02) { hi = k; break } }
+  const span = Math.max(24, hi - lo)
+  for (let i = 0; i < n; i++) {
+    const v = Math.max(0, Math.min(255, ((val[i] - lo) / span) * 255))
+    d[i * 4] = v
+    d[i * 4 + 1] = v
+    d[i * 4 + 2] = v
+  }
+  ctx.putImageData(img, 0, 0)
+}
+
+// crop: optional { x, y, w, h } as fractions (0 to 1) of the photo. A tight crop keeps far more detail.
+async function prepare(file, crop, doEnhance) {
+  const img = await loadImage(file)
+  const sw = crop ? Math.max(1, Math.round(crop.w * img.naturalWidth)) : img.naturalWidth
+  const sh = crop ? Math.max(1, Math.round(crop.h * img.naturalHeight)) : img.naturalHeight
+  const sx = crop ? Math.round(crop.x * img.naturalWidth) : 0
+  const sy = crop ? Math.round(crop.y * img.naturalHeight) : 0
+  const scale = Math.min(crop ? 2 : 1, RUNOUT_MAX_SIDE / Math.max(sw, sh))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(sw * scale))
+  canvas.height = Math.max(1, Math.round(sh * scale))
+  canvas.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height)
+  if (doEnhance) enhance(canvas)
+  return canvas.toDataURL('image/jpeg', 0.92).split(',')[1]
+}
+
+async function readOnce(base64) {
+  const { data, error } = await supabase.functions.invoke('read-runout', { body: { imageBase64: base64, mediaType: 'image/jpeg' } })
   if (error) return { lines: [], note: null, error: 'Could not read the photo. Please try again.' }
   if (data?.error) return { lines: [], note: null, error: data.error }
   return { lines: data.lines || [], note: data.note || null, error: '' }
+}
+
+// Higher is better: readable characters count, guessed ones (?) cost double.
+function quality(lines) {
+  return lines.reduce((sum, l) => sum + (l.text.match(/[A-Za-z0-9]/g) || []).length - 2 * (l.text.match(/\?/g) || []).length, 0)
+}
+function unsure(lines) {
+  const all = lines.map((l) => l.text).join('')
+  return all.length === 0 ? 1 : (all.match(/\?/g) || []).length / all.length
+}
+
+// Sends a photo of the runout (dead wax) to the read-runout function. First with the contrast-enhanced
+// picture; if nothing readable comes back, or too much is guessed, again with the plain photo, and the
+// better of the two is kept. Returns { lines: [{ side, text }], note, error }.
+export async function readRunoutFromPhoto(file, crop = null) {
+  let best = null
+  let lastError = ''
+  for (const doEnhance of [true, false]) {
+    let base64
+    try { base64 = await prepare(file, crop, doEnhance) } catch (e) { return { lines: [], note: null, error: e.message } }
+    const r = await readOnce(base64)
+    if (r.error) { lastError = r.error; continue }
+    if (!best || quality(r.lines) > quality(best.lines)) best = r
+    if (best.lines.length > 0 && unsure(best.lines) < 0.15) break
+  }
+  if (!best) return { lines: [], note: null, error: lastError || 'Could not read the photo. Please try again.' }
+  if (best.lines.length > 0 && unsure(best.lines) >= 0.15) {
+    best = { ...best, note: [best.note, 'Several characters could not be read. Drag a box tightly around the etching and read again.'].filter(Boolean).join(' ') }
+  }
+  return { ...best, error: '' }
 }
