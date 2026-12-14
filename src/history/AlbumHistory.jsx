@@ -50,9 +50,12 @@ function AlbumHistory({ album }) {
   }
 
   return (
-    <section className="mt-5 font-sans" aria-label="Copy history">
-      <div className="flex items-center justify-between mb-2">
-        <h3 className="m-0 text-sm font-semibold text-text">History of this copy</h3>
+    <details className="mt-5 font-sans" aria-label="Copy history">
+      <summary className="cursor-pointer text-sm font-semibold text-text">
+        History of this copy{events.length > 0 ? ` (${events.length})` : ''}
+      </summary>
+      <div className="flex items-center justify-between my-2">
+        <span className="text-[12px] text-text-faint">Only you can see this.</span>
         {!adding && <button type="button" onClick={() => setAdding(true)} className="text-[12px] text-accent bg-transparent border-0 underline cursor-pointer p-0">Add entry</button>}
       </div>
       {owners.length > 0 && (
@@ -82,7 +85,7 @@ function AlbumHistory({ album }) {
                 <input type="checkbox" checked={!!e.shared} onChange={() => toggleShared(e)} />
                 Show on my listings of this copy (price is never shown)
               </label>
-              <button type="button" onClick={() => remove(e.id)} aria-label="Delete history entry" className="text-[11px] text-text-faint bg-transparent border-0 underline cursor-pointer p-0">Delete</button>
+              <button type="button" onClick={() => remove(e.id)} aria-label="Remove this history entry" className="text-[11px] text-text-faint bg-transparent border-0 underline cursor-pointer p-0">Remove entry</button>
             </li>
           ))}
         </ol>
@@ -97,7 +100,7 @@ function AlbumHistory({ album }) {
         </div>
       )}
       {error && <p role="alert" className="m-0 mt-2 text-[12px] text-red-600">{error}</p>}
-    </section>
+    </details>
   )
 }
 

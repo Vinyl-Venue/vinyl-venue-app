@@ -41,7 +41,6 @@ import MiniCratesPreview from './profile/MiniCratesPreview'
 import ShelfToolbar from './profile/ShelfToolbar'
 import ShelfAlbumGrid from './profile/ShelfAlbumGrid'
 import ShelfEmptyState from './profile/ShelfEmptyState'
-import DeleteAlbumButton from './DeleteAlbumButton'
 
 const MAX_WISHLIST_RANK = 25
 
@@ -1123,12 +1122,15 @@ function ProfilePage() {
 
       {selectedAlbum && !editingAlbum && (
         <SidePanel onClose={() => setSelectedAlbum(null)} width={480} overlayOnly>
-          <AlbumDetailContent key={selectedAlbum.id} album={selectedAlbum} isOwnAlbum={isOwnProfile} onIdentify={isOwnProfile ? () => { startEditAlbum(selectedAlbum, { identify: true }); setSelectedAlbum(null) } : null} />
-          {isOwnProfile && (
-            <div className="border-t border-border p-5">
-              <DeleteAlbumButton key={selectedAlbum.id} album={selectedAlbum} onDelete={handleDeleteAlbum} />
-            </div>
-          )}
+          <AlbumDetailContent
+            key={selectedAlbum.id}
+            album={selectedAlbum}
+            isOwnAlbum={isOwnProfile}
+            onIdentify={isOwnProfile ? () => { startEditAlbum(selectedAlbum, { identify: true }); setSelectedAlbum(null) } : null}
+            onEdit={isOwnProfile ? (a, opts) => { startEditAlbum(a, opts); setSelectedAlbum(null) } : null}
+            onMoveToCrate={isOwnProfile ? () => { setSelectedAlbum(null); openCrates() } : null}
+            onDelete={isOwnProfile ? (id, opts) => { setSelectedAlbum(null); handleDeleteAlbum(id, opts) } : null}
+          />
         </SidePanel>
       )}
 

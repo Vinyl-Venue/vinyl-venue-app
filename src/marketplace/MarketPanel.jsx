@@ -36,6 +36,19 @@ function VenueBreakdown({ data }) {
   )
 }
 
+// Admin-only details stay folded away until asked for.
+function AdminToggle({ children }) {
+  const [show, setShow] = useState(false)
+  return (
+    <div className="mb-2">
+      <button type="button" onClick={() => setShow((v) => !v)} className="bg-transparent border-0 p-0 text-[11px] text-text-faint underline cursor-pointer">
+        {show ? 'Hide admin details' : 'Admin: show calculation'}
+      </button>
+      {show && children}
+    </div>
+  )
+}
+
 const SOURCE_LABELS = { store: 'Shops (in store and online)', marketplace: 'Marketplaces', other: 'Other sources' }
 
 // Self-reported purchase prices. Lower confidence than verified sales, and labelled that way.
@@ -95,7 +108,7 @@ export function MarketView({ item, market, showSuggestion = true, venue = null, 
           )}
         </div>
       )}
-      {isAdmin && venue && <VenueBreakdown data={breakdown} />}
+      {isAdmin && venue && <AdminToggle><VenueBreakdown data={breakdown} /></AdminToggle>}
       {rarity.limited && (
         <p className="m-0 mb-2 text-[12px] text-text-muted">Based on edition and age only. No Discogs numbers were available for this pressing.</p>
       )}
@@ -186,7 +199,7 @@ function MarketPanel({ item, showSuggestion = true }) {
             <span className="text-[12px] text-text-muted">Venue Index: not enough member activity yet.</span>
           )}
         </div>
-        {isAdmin && <VenueBreakdown data={breakdown} />}
+        {isAdmin && <AdminToggle><VenueBreakdown data={breakdown} /></AdminToggle>}
       </div>
     )
   }

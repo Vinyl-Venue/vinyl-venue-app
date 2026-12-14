@@ -70,7 +70,9 @@ export async function checkIsAdmin(userId) {
 export function suggestedPriceFor(market, mediaCondition, sleeveCondition = null) {
   const key = GRADE_KEYS[String(mediaCondition || '').trim()]
   const value = key && market?.suggested ? market.suggested[key] : null
-  return Number.isFinite(Number(value)) ? Number(value) * sleeveFactor(sleeveCondition) : null
+  // A missing or zero suggestion means Discogs had nothing for this grade; never show it as $0.
+  const n = value == null || value === '' ? NaN : Number(value)
+  return Number.isFinite(n) && n > 0 ? n * sleeveFactor(sleeveCondition) : null
 }
 
 export function money(value, currency = 'USD') {

@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { pressingSignature } from './pressings'
 import { discogsPreview } from '../utils'
 import { compareMarkings } from './pressingMarkings'
+import TipRow from '../InfoTip'
 
 // Looked up once per pressing per page load.
 const identifierCache = new Map()
 
 // Compares the matrix / runout the owner entered with what Discogs lists for the pressing.
-function MarkingsCheck({ item }) {
+function useMarkingsResult(item) {
   const id = item.discogsReleaseId
   const [result, setResult] = useState(null)
   const hasText = !!(item.matrixNumber || item.deadwax)
@@ -23,26 +24,48 @@ function MarkingsCheck({ item }) {
     return () => { cancelled = true }
   }, [id, item.matrixNumber, item.deadwax, hasText])
 
-  if (!result) return null
-  if (result.status === 'match') return <p className="m-0 mb-2 text-[12px] text-[#4f7a56]">&#10003; Runout matches the Discogs listing</p>
-  if (result.status === 'partial') return <p className="m-0 mb-2 text-[12px] text-text-muted">Runout partly matches the Discogs listing ({result.matched.length} of {result.total} marks found)</p>
-  if (result.status === 'mismatch') return <p className="m-0 mb-2 text-[12px] text-[#b7791f]">Runout doesn&rsquo;t match the Discogs listing. Double-check this is the right pressing.</p>
-  return null
+  return result
 }
 
-// Discogs-style identification block: highlight chips for the things that
-// tell pressings apart, a labelled table of the details, then any notes.
-// Works for both a listing and a shelf album.
+// Discogs lists a record's plant as part of its "edition" text ("Reissue, Specialty Pressing").
+// Split it so the edition and the plant are shown as two separate facts.
+function splitEdition(edition) {
+  const parts = String(edition || '').split(',').map((p) => p.trim()).filter(Boolean)
+  const plants = parts.filter((p) => /\b(pressing|pressed)\b/i.test(p))
+  const editions = parts.filter((p) => !plants.includes(p))
+  return {
+    edition: editions.join(', '),
+    pressedBy: plants.map((p) => p.replace(/\s*\b(pressing|pressed)\b\s*$/i, '').trim() || p).join(', ')
+  }
+}
+
+const norm = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '')
+
+const TIPS = {
+  Label: ['The record company that released it. It is printed on the centre label.', 'Elektra'],
+  'Catalog #': ["The label's own reference number for this release, printed on the label and the sleeve spine.", '9 60396-1'],
+  Format: ['The size, speed and type of disc.', 'LP, 12", 33 RPM'],
+  Country: ['Where this version was released. It is not always where you bought it.', 'US'],
+  Released: ['The year this particular pressing came out. It can differ from the album’s original year.', '1984'],
+  Vinyl: ['The colour of the disc.', 'Red marble'],
+  Edition: ['What kind of release this is. Discogs says “Reissue” when a release is not the first one for that album. A reissue can still be an early, official pressing.', 'Reissue, Remastered, Limited Edition'],
+  'Pressed by': ['The plant that physically pressed the record. It is usually shown by a code on the label or in the runout.', 'Specialty, Pitman, Terre Haute'],
+  'Numbered copy': ['Limited editions are numbered one by one.', 'No. 142 of 500'],
+  Runout: ['Text etched or stamped into the blank area between the last groove and the label. It identifies the exact stamper, so it tells apart pressings that look identical.', '60396 A 3 MASTERDISK'],
+  Barcode: ['The number under the barcode on the sleeve. Many records from before the mid-1980s have none.', '0 12345 67890 5']
+}
+
+// One block for one pressing: a single status line, then each fact once, each with a "?" that
+// explains it. Works for both a listing and a shelf album.
 function PressingDetails({ item, showCondition = true, notesLabel = 'Notes' }) {
-  const chips = [
-    item.vinylColor && `${item.vinylColor} vinyl`,
-    item.edition,
-    item.copyNumber && `No. ${item.copyNumber}${item.editionSize ? ` of ${item.editionSize}` : ''}`,
-    item.format,
-    item.pressingCountry && (item.pressingYear ? `${item.pressingCountry} ${item.pressingYear}` : item.pressingCountry)
-  ].filter(Boolean)
+  const markings = useMarkingsResult(item)
   const specialTags = Array.isArray(item.specialTags) ? item.specialTags.filter(Boolean) : []
   const styles = String(item.styles || '').split(',').map((v) => v.trim()).filter(Boolean)
+  const { edition, pressedBy } = splitEdition(item.edition)
+
+  // The runout and the deadwax are the same thing to most people, so show it once unless they really differ.
+  const runout = item.matrixNumber || item.deadwax || ''
+  const extraDeadwax = item.matrixNumber && item.deadwax && norm(item.matrixNumber) !== norm(item.deadwax) ? item.deadwax : ''
 
   const rows = [
     ['Label', item.label],
@@ -51,30 +74,37 @@ function PressingDetails({ item, showCondition = true, notesLabel = 'Notes' }) {
     ['Country', item.pressingCountry],
     ['Released', item.pressingYear || item.year],
     ['Vinyl', item.vinylColor],
-    ['Edition', item.edition],
+    ['Edition', edition],
+    ['Pressed by', pressedBy],
     ['Numbered copy', item.copyNumber ? `${item.copyNumber}${item.editionSize ? ` of ${item.editionSize}` : ''}` : item.editionSize ? `Limited to ${item.editionSize}` : ''],
-    ['Matrix / runout', item.matrixNumber],
-    ['Deadwax', item.deadwax],
+    ['Runout', runout],
     ['Barcode', item.barcode]
   ].filter(([, v]) => v)
 
   const grades = showCondition && (item.sleeveCondition || item.mediaCondition)
   const hasStatus = item.pressingStatus === 'confirmed' || item.pressingStatus === 'verified' || item.pressingStatus === 'unconfirmed'
   const hasDiscogs = item.discogsReleaseId || item.discogsHave || item.discogsWant
-  if (chips.length === 0 && specialTags.length === 0 && rows.length === 0 && styles.length === 0 && !hasDiscogs && !hasStatus && !grades && !item.notes) return null
+  if (specialTags.length === 0 && rows.length === 0 && styles.length === 0 && !hasDiscogs && !hasStatus && !grades && !item.notes) return null
+
+  // One status line instead of up to three separate ticks.
+  let status = null
+  if (item.pressingStatus === 'verified') {
+    status = <p className="m-0 mb-2 text-[12px] text-[#4f7a56] font-semibold" title="The runout etched in this record matches the Discogs listing for this pressing.">&#10003; Verified by runout</p>
+  } else if (item.pressingStatus === 'confirmed') {
+    status = <p className="m-0 mb-2 text-[12px] text-[#4f7a56]">&#10003; Pressing confirmed{markings?.status === 'match' ? ' · runout matches Discogs' : ''}</p>
+  } else if (item.pressingStatus === 'unconfirmed') {
+    status = <p className="m-0 mb-2 text-[12px] text-text-muted">Pressing not confirmed. The seller couldn&rsquo;t tell which one this is, so check the details before you buy.</p>
+  }
 
   return (
     <div className="mt-4 pt-4 border-t border-border font-sans">
       <p className="m-0 mb-2 font-mono text-[10px] tracking-wider uppercase text-text-faint">Pressing</p>
-      {item.pressingStatus === 'verified' && (
-        <p className="m-0 mb-2 text-[12px] text-[#4f7a56] font-semibold" title="The runout etched in this record matches the Discogs listing for this pressing.">&#10003; Pressing verified by runout</p>
+      {status}
+      {markings?.status === 'partial' && (
+        <p className="m-0 mb-2 text-[12px] text-text-muted">Runout partly matches the Discogs listing ({markings.matched.length} of {markings.total} marks found)</p>
       )}
-      {item.pressingStatus === 'confirmed' && (
-        <p className="m-0 mb-2 text-[12px] text-[#4f7a56]">&#10003; Pressing confirmed</p>
-      )}
-      <MarkingsCheck item={item} />
-      {item.pressingStatus === 'unconfirmed' && (
-        <p className="m-0 mb-2 text-[12px] text-text-muted">Pressing not confirmed. The seller couldn&rsquo;t tell which one this is, so check the details before you buy.</p>
+      {markings?.status === 'mismatch' && (
+        <p className="m-0 mb-2 text-[12px] text-[#b7791f]">Runout doesn&rsquo;t match the Discogs listing. Double-check this is the right pressing.</p>
       )}
       {specialTags.length > 0 && (
         <div className="flex flex-wrap gap-1.5 mb-2" aria-label="Special pressing tags">
@@ -83,21 +113,19 @@ function PressingDetails({ item, showCondition = true, notesLabel = 'Notes' }) {
           ))}
         </div>
       )}
-      {chips.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 mb-3">
-          {chips.map((c) => (
-            <span key={c} className="text-[11px] border border-border-strong text-text px-2 py-0.5 rounded-full bg-bg">{c}</span>
-          ))}
+      {grades && (
+        <div className="mb-1">
+          {item.mediaCondition && <TipRow label="Media">{item.mediaCondition}</TipRow>}
+          {item.sleeveCondition && <TipRow label="Sleeve">{item.sleeveCondition}</TipRow>}
         </div>
       )}
-      {(grades || rows.length > 0) && (
-        <dl className="m-0 grid grid-cols-[110px_1fr] gap-x-3 gap-y-1.5 text-[13px]">
-          {grades && item.mediaCondition && (<><dt className="text-text-muted">Media</dt><dd className="m-0 text-text">{item.mediaCondition}</dd></>)}
-          {grades && item.sleeveCondition && (<><dt className="text-text-muted">Sleeve</dt><dd className="m-0 text-text">{item.sleeveCondition}</dd></>)}
+      {rows.length > 0 && (
+        <div>
           {rows.map(([k, v]) => (
-            <><dt key={`k-${k}`} className="text-text-muted">{k}</dt><dd key={`v-${k}`} className="m-0 text-text break-words">{String(v)}</dd></>
+            <TipRow key={k} label={k} tip={TIPS[k]?.[0]} example={TIPS[k]?.[1]}>{String(v)}</TipRow>
           ))}
-        </dl>
+          {extraDeadwax && <TipRow label="Also etched">{extraDeadwax}</TipRow>}
+        </div>
       )}
       {styles.length > 0 && (
         <div className="flex flex-wrap gap-1.5 mt-3">
@@ -108,10 +136,10 @@ function PressingDetails({ item, showCondition = true, notesLabel = 'Notes' }) {
       )}
       {hasDiscogs && (
         <p className="m-0 mt-3 text-[12px] text-text-muted">
-          {item.discogsHave || item.discogsWant ? `On Discogs: ${Number(item.discogsHave || 0).toLocaleString()} have \u00b7 ${Number(item.discogsWant || 0).toLocaleString()} want` : ''}
+          {item.discogsHave || item.discogsWant ? `On Discogs: ${Number(item.discogsHave || 0).toLocaleString()} have · ${Number(item.discogsWant || 0).toLocaleString()} want` : ''}
           {item.discogsReleaseId && (
             <>
-              {item.discogsHave || item.discogsWant ? ' \u00b7 ' : ''}
+              {item.discogsHave || item.discogsWant ? ' · ' : ''}
               <a href={`https://www.discogs.com/release/${item.discogsReleaseId}`} target="_blank" rel="noreferrer" className="text-accent">View on Discogs</a>
             </>
           )}

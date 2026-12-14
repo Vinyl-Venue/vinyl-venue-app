@@ -1,5 +1,4 @@
 import AlbumDetailContent from './AlbumDetailContent'
-import DeleteAlbumButton from './DeleteAlbumButton'
 
 // The Shelf's reserved right-hand detail column. A normal in-layout element
 // (position: sticky, no portal): it scrolls with the page until it reaches
@@ -29,17 +28,18 @@ function ShelfDetailPanel({ album, onClose, isOwnAlbum, onEdit, onMoveToCrate, o
 
       {album ? (
         <>
-          <AlbumDetailContent key={album.id} album={album} onClose={onClose} isOwnAlbum={isOwnAlbum} onIdentify={isOwnAlbum && onEdit ? () => onEdit(album, { identify: true }) : null} />
-          <div className="border-t border-border p-5 flex flex-col gap-2 font-sans">
-            {isOwnAlbum ? (
-              <>
-                <div className="flex gap-2">
-                  <button onClick={() => onEdit(album)} className="flex-1 min-h-11 bg-surface text-text border border-border-strong text-sm cursor-pointer">Edit album</button>
-                  <button onClick={() => onMoveToCrate(album)} className="flex-1 min-h-11 bg-surface text-text border border-border-strong text-sm cursor-pointer">Move to crate</button>
-                </div>
-                {onDelete && <DeleteAlbumButton key={album.id} album={album} onDelete={onDelete} />}
-              </>
-            ) : (
+          <AlbumDetailContent
+            key={album.id}
+            album={album}
+            onClose={onClose}
+            isOwnAlbum={isOwnAlbum}
+            onIdentify={isOwnAlbum && onEdit ? () => onEdit(album, { identify: true }) : null}
+            onEdit={isOwnAlbum ? onEdit : null}
+            onMoveToCrate={isOwnAlbum ? onMoveToCrate : null}
+            onDelete={isOwnAlbum ? onDelete : null}
+          />
+          {!isOwnAlbum && (
+            <div className="border-t border-border p-5 flex flex-col gap-2 font-sans">
               <button
                 onClick={() => onAddToMostWanted(album)}
                 disabled={addedToMostWanted}
@@ -47,8 +47,8 @@ function ShelfDetailPanel({ album, onClose, isOwnAlbum, onEdit, onMoveToCrate, o
               >
                 {addedToMostWanted ? 'Added to your Most Wanted' : 'Add to my Most Wanted'}
               </button>
-            )}
-          </div>
+            </div>
+          )}
         </>
       ) : (
         <div className="px-5 py-16 text-center font-serif italic text-xl text-text-muted">Pick an album to see its details</div>

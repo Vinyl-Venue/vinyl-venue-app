@@ -8,6 +8,7 @@ import MarketPanel, { PriceSuggestion } from './marketplace/MarketPanel'
 import { pressingExtrasToRow } from './profile/profileData'
 import AlbumHistory from './history/AlbumHistory'
 import TracklistPhoto from './TracklistPhoto'
+import DeleteAlbumButton from './DeleteAlbumButton'
 
 const PLACEHOLDER_COVER = "https://placehold.co/500x500/E4E2DC/E4E2DC"
 const PLACEHOLDER_SMALL = "https://placehold.co/32x32/E4E2DC/E4E2DC"
@@ -17,7 +18,7 @@ const PLACEHOLDER_AVATAR = "https://placehold.co/24x24/E4E2DC/E4E2DC"
 // condition means the same thing wherever it's set in the app.
 const CONDITION_OPTIONS = ['', 'M', 'NM', 'VG+', 'VG', 'G+', 'G', 'F', 'P']
 
-function AlbumDetailContent({ album, onClose, isOwnAlbum = false, onIdentify = null }) {
+function AlbumDetailContent({ album, onClose, isOwnAlbum = false, onIdentify = null, onEdit = null, onMoveToCrate = null, onDelete = null }) {
   const { user } = useAuth()
   const [existingListing, setExistingListing] = useState(null)
   const [checkingListing, setCheckingListing] = useState(true)
@@ -30,6 +31,8 @@ function AlbumDetailContent({ album, onClose, isOwnAlbum = false, onIdentify = n
   const [shippingPrice, setShippingPrice] = useState('')
   const [listed, setListed] = useState(false)
   const [formError, setFormError] = useState('')
+  const [listingPanelOpen, setListingPanelOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
 
   const [pricingCheck, setPricingCheck] = useState(null)
   const [pendingListing, setPendingListing] = useState(null)
@@ -96,6 +99,8 @@ function AlbumDetailContent({ album, onClose, isOwnAlbum = false, onIdentify = n
     setScheduledStart('')
     setShippingPrice('')
     setListed(false)
+    setListingPanelOpen(false)
+    setMenuOpen(false)
     setFormError('')
     setPricingCheck(null)
     setPendingListing(null)
@@ -475,6 +480,171 @@ function AlbumDetailContent({ album, onClose, isOwnAlbum = false, onIdentify = n
 
   return (
     <>
+      {isOwnAlbum && (
+        <div className="sticky top-0 z-10 bg-surface border-b border-border px-6 py-3 flex items-center gap-2 font-sans">
+          {existingListing ? (
+            <button
+              onClick={() => setListingPanelOpen((v) => !v)}
+              className="flex-1 min-h-10 bg-surface text-text border border-accent text-sm cursor-pointer"
+            >
+              {`Listed \u00b7 $${Number(existingListing.price).toFixed(2)} ${listingPanelOpen ? '\u25b4' : '\u25be'}`}
+            </button>
+          ) : (
+            <button
+              onClick={() => { setIsListing((v) => !v); setPricingCheck(null); setPendingListing(null) }}
+              disabled={checkingListing}
+              className="flex-1 min-h-10 bg-accent text-bg border-0 text-sm cursor-pointer disabled:opacity-60"
+            >
+              {isListing ? 'Close listing form' : 'List for sale'}
+            </button>
+          )}
+          {onEdit && (
+            <button onClick={() => onEdit(album)} className="min-h-10 px-4 bg-surface text-text border border-border-strong text-sm cursor-pointer">Edit</button>
+          )}
+          {(onMoveToCrate || onDelete) && (
+            <div className="relative">
+              <button
+                onClick={() => setMenuOpen((v) => !v)}
+                aria-label="More actions"
+                aria-expanded={menuOpen}
+                className="min-h-10 w-10 bg-surface text-text border border-border-strong text-lg leading-none cursor-pointer"
+              >
+                &#8943;
+              </button>
+              {menuOpen && (
+                <div className="absolute right-0 top-full mt-1 w-60 bg-surface border border-border shadow-lg p-2 flex flex-col gap-2 z-20">
+                  {onMoveToCrate && (
+                    <button onClick={() => { setMenuOpen(false); onMoveToCrate(album) }} className="min-h-10 bg-surface text-text border border-border-strong text-sm cursor-pointer">Move to crate</button>
+                  )}
+                  {onDelete && <DeleteAlbumButton key={album.id} album={album} onDelete={onDelete} />}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {isOwnAlbum && (isListing || pricingCheck || listingPanelOpen || (listed && existingListing)) && (
+        <div className="px-6 py-4 border-b border-border bg-bg">
+          {isOwnAlbum && (
+          <div className="font-sans">
+            {listed && existingListing && <p className="text-accent text-sm m-0 mb-2">Listed for sale in your marketplace!</p>}
+            {checkingListing ? null : existingListing ? (listingPanelOpen && (
+              <div className="text-sm text-text-muted">
+                <p>
+                  Already listed — <strong className="text-text">${Number(existingListing.price).toFixed(2)}</strong>
+                  {' '}({existingListing.listing_type.replace(/_/g, ' ')})
+                </p>
+                <p>
+                  <strong className="text-text">Shipping:</strong>{' '}
+                  {existingListing.shipping_price != null ? `$${Number(existingListing.shipping_price).toFixed(2)}` : 'Contact seller'}
+                </p>
+                {existingListing.trade_preference && (
+                  <p><strong className="text-text">Wants in trade:</strong> {existingListing.trade_preference}</p>
+                )}
+                {existingListing.starts_at && new Date(existingListing.starts_at) > new Date() && (
+                  <p><strong className="text-text">Starts:</strong> {new Date(existingListing.starts_at).toLocaleString()}</p>
+                )}
+                {existingListing.ends_at && (
+                  <p><strong className="text-text">Ends:</strong> {new Date(existingListing.ends_at).toLocaleString()}</p>
+                )}
+                <button
+                  onClick={handleCancelListing}
+                  className="w-full mt-2.5 bg-transparent border border-border text-text-muted px-2 py-2 rounded text-sm cursor-pointer hover:border-accent hover:text-accent"
+                >
+                  Cancel this listing
+                </button>
+                <ListingPhotoUploader listingId={existingListing.id} albumId={album.id} coverUrl={album.imageUrl} sleeveCondition={localSleeveCondition} mediaCondition={localMediaCondition} />
+              </div>
+            )) : pricingCheck ? (
+              <div className="text-sm">
+                <p className="text-text mb-1 font-semibold">
+                  ${Number(price).toFixed(2)} is {pricingCheck.farLabel} what similar copies list for
+                </p>
+                <p className="text-text-muted mb-3">
+                  This is {pricingCheck.comparisonText} ({pricingCheck.count} comparable listing{pricingCheck.count === 1 ? '' : 's'} of {pricingCheck.scope === 'pressing' ? 'this pressing' : 'this album, other pressings may differ'}, ${pricingCheck.minPrice.toFixed(2)}–${pricingCheck.maxPrice.toFixed(2)}).
+                </p>
+                <div className="flex gap-2">
+                  <button onClick={handleConfirmListing} className="flex-1 bg-accent text-bg border-0 px-2 py-2 rounded text-sm cursor-pointer">
+                    {`List at $${Number(price).toFixed(2)}`}
+                  </button>
+                  <button onClick={handleAdjustPrice} className="flex-1 bg-transparent border border-border text-text-muted px-2 py-2 rounded text-sm cursor-pointer">
+                    Change price
+                  </button>
+                </div>
+              </div>
+            ) : isListing ? (
+              <form onSubmit={handleCreateListing}>
+                <div className="flex gap-2.5 items-center mb-2.5">
+                  <input
+                    type="number"
+                    step="0.01"
+                    placeholder="Price ($)"
+                    value={price}
+                    onChange={(event) => setPrice(event.target.value)}
+                    className={fieldClass}
+                  />
+                  <select value={listingType} onChange={(event) => setListingType(event.target.value)} className={fieldClass}>
+                    <option value="fixed">Fixed price</option>
+                    <option value="fixed_or_trade">Fixed price or trade</option>
+                    <option value="trade">Open to trade only</option>
+                    <option value="auction">Auction</option>
+                  </select>
+                </div>
+                <PriceSuggestion item={{ ...album, mediaCondition: localMediaCondition || album.mediaCondition }} onUse={setPrice} />
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder='Shipping ($) — leave blank to say "contact seller"'
+                  value={shippingPrice}
+                  onChange={(event) => setShippingPrice(event.target.value)}
+                  className={`${fieldClass} w-full mb-2`}
+                />
+                {wantsTradeInfo && (
+                  <input
+                    type="text"
+                    placeholder="What would you accept in trade? (e.g. any Coltrane VG+ or better)"
+                    value={tradePreference}
+                    onChange={(event) => setTradePreference(event.target.value)}
+                    className={`${fieldClass} w-full mt-2 mb-2`}
+                  />
+                )}
+                {isAuction && (
+                  <>
+                    <select value={auctionDuration} onChange={(event) => setAuctionDuration(event.target.value)} className={`${fieldClass} w-full mt-2 mb-2`}>
+                      <option value="1">1 day</option>
+                      <option value="3">3 days</option>
+                      <option value="5">5 days</option>
+                      <option value="7">7 days</option>
+                      <option value="10">10 days</option>
+                    </select>
+                    <label className="text-xs text-text-muted block mb-1">
+                      Start time (optional — leave blank to start immediately)
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={scheduledStart}
+                      onChange={(event) => setScheduledStart(event.target.value)}
+                      className={`${fieldClass} w-full mb-2`}
+                    />
+                  </>
+                )}
+                {formError && <p className="text-[#c1666b] text-sm m-0">{formError}</p>}
+                <button
+                  type="submit"
+                  disabled={checkingPricing}
+                  className="w-full bg-accent text-bg border-0 px-2 py-2 rounded text-sm cursor-pointer disabled:opacity-60"
+                >
+                  {checkingPricing ? 'Checking price...' : isAuction ? 'Start auction' : listingType === 'trade' ? 'List for trade' : 'List for sale'}
+                </button>
+              </form>
+            ) : null}
+          </div>
+        )}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-6 p-6">
         <div>
           <img
@@ -492,63 +662,19 @@ function AlbumDetailContent({ album, onClose, isOwnAlbum = false, onIdentify = n
           <div className="mt-4 pt-4 border-t border-border font-sans text-sm">
             <div className="flex items-center justify-between mb-1">
               <p className="text-text-muted m-0"><strong className="text-text">Condition</strong></p>
-              {isOwnAlbum && !editingCondition && (
+              {isOwnAlbum && onEdit && (
                 <button
-                  onClick={handleStartEditCondition}
+                  onClick={() => onEdit(album)}
                   className="text-[11px] text-accent bg-transparent border-0 cursor-pointer underline p-0"
                 >
                   {localSleeveCondition || localMediaCondition ? 'Edit' : '+ Add condition'}
                 </button>
               )}
             </div>
-
-            {editingCondition ? (
-              <div className="flex gap-2 items-end">
-                <div className="flex-1">
-                  <label className="text-[10px] uppercase tracking-wide text-text-faint block mb-0.5">Sleeve</label>
-                  <select
-                    value={sleeveConditionInput}
-                    onChange={(e) => setSleeveConditionInput(e.target.value)}
-                    className="w-full bg-bg border border-border text-text px-2 py-1.5 rounded text-sm"
-                  >
-                    {CONDITION_OPTIONS.map((c) => <option key={c} value={c}>{c || '—'}</option>)}
-                  </select>
-                </div>
-                <div className="flex-1">
-                  <label className="text-[10px] uppercase tracking-wide text-text-faint block mb-0.5">Media</label>
-                  <select
-                    value={mediaConditionInput}
-                    onChange={(e) => setMediaConditionInput(e.target.value)}
-                    className="w-full bg-bg border border-border text-text px-2 py-1.5 rounded text-sm"
-                  >
-                    {CONDITION_OPTIONS.map((c) => <option key={c} value={c}>{c || '—'}</option>)}
-                  </select>
-                </div>
-                <button
-                  onClick={handleSaveCondition}
-                  disabled={savingCondition}
-                  className="bg-accent text-bg border-0 px-2.5 py-1.5 rounded text-xs font-bold cursor-pointer disabled:opacity-60"
-                >
-                  {savingCondition ? '...' : 'Save'}
-                </button>
-                <button
-                  onClick={() => setEditingCondition(false)}
-                  disabled={savingCondition}
-                  className="bg-transparent border border-border text-text-muted px-2.5 py-1.5 rounded text-xs cursor-pointer"
-                >
-                  Cancel
-                </button>
-              </div>
-            ) : (
-              <>
-                {localSleeveCondition && <p className="my-1 text-text-muted"><strong className="text-text">Sleeve:</strong> {localSleeveCondition}</p>}
-                {localMediaCondition && <p className="my-1 text-text-muted"><strong className="text-text">Media:</strong> {localMediaCondition}</p>}
-                {!localSleeveCondition && !localMediaCondition && (
-                  <p className="my-1 text-text-faint">
-                    {isOwnAlbum ? 'Not set yet.' : 'Not specified.'}
-                  </p>
-                )}
-              </>
+            {localSleeveCondition && <p className="my-1 text-text-muted"><strong className="text-text">Sleeve:</strong> {localSleeveCondition}</p>}
+            {localMediaCondition && <p className="my-1 text-text-muted"><strong className="text-text">Media:</strong> {localMediaCondition}</p>}
+            {!localSleeveCondition && !localMediaCondition && (
+              <p className="my-1 text-text-faint">{isOwnAlbum ? 'Not set yet.' : 'Not specified.'}</p>
             )}
           </div>
 
@@ -572,7 +698,8 @@ function AlbumDetailContent({ album, onClose, isOwnAlbum = false, onIdentify = n
         <div>
           {(localTracklist && localTracklist.length > 0) ? (
             <div className="mb-4">
-              <p className="font-serif italic text-base text-text mb-2">Tracklist</p>
+              <details>
+              <summary className="font-serif italic text-base text-text cursor-pointer mb-2">Tracklist ({localTracklist.length} track{localTracklist.length === 1 ? '' : 's'})</summary>
               <ol className="text-sm list-none p-0 m-0">
                 {localTracklist.map((t, i) => (
                   <li key={i} className="flex justify-between gap-2 py-1 border-b border-border last:border-0">
@@ -581,10 +708,16 @@ function AlbumDetailContent({ album, onClose, isOwnAlbum = false, onIdentify = n
                   </li>
                 ))}
               </ol>
+              </details>
               {localCredits && localCredits.length > 0 && (
-                <p className="text-text-faint text-xs mt-2">
-                  {localCredits.map((c) => `${c.name} — ${c.role}`).join(' · ')}
-                </p>
+                <details className="mt-3">
+                  <summary className="text-sm text-text-muted cursor-pointer">Credits ({localCredits.length})</summary>
+                  <ul className="list-none p-0 mt-2 mb-0 text-xs text-text-muted">
+                    {localCredits.map((c, i) => (
+                      <li key={i} className="py-0.5"><span className="text-text">{c.name}</span> &mdash; {c.role}</li>
+                    ))}
+                  </ul>
+                </details>
               )}
             </div>
           ) : isOwnAlbum ? (
@@ -631,130 +764,6 @@ function AlbumDetailContent({ album, onClose, isOwnAlbum = false, onIdentify = n
             <p className="text-sm text-text-faint font-sans mb-4">No tracklist on file yet.</p>
           )}
 
-          {isOwnAlbum && (
-            <div className={localTracklist ? 'pt-4 border-t border-border font-sans' : 'font-sans'}>
-              {checkingListing ? null : existingListing ? (
-                <div className="text-sm text-text-muted">
-                  <p>
-                    Already listed — <strong className="text-text">${Number(existingListing.price).toFixed(2)}</strong>
-                    {' '}({existingListing.listing_type.replace(/_/g, ' ')})
-                  </p>
-                  <p>
-                    <strong className="text-text">Shipping:</strong>{' '}
-                    {existingListing.shipping_price != null ? `$${Number(existingListing.shipping_price).toFixed(2)}` : 'Contact seller'}
-                  </p>
-                  {existingListing.trade_preference && (
-                    <p><strong className="text-text">Wants in trade:</strong> {existingListing.trade_preference}</p>
-                  )}
-                  {existingListing.starts_at && new Date(existingListing.starts_at) > new Date() && (
-                    <p><strong className="text-text">Starts:</strong> {new Date(existingListing.starts_at).toLocaleString()}</p>
-                  )}
-                  {existingListing.ends_at && (
-                    <p><strong className="text-text">Ends:</strong> {new Date(existingListing.ends_at).toLocaleString()}</p>
-                  )}
-                  <button
-                    onClick={handleCancelListing}
-                    className="w-full mt-2.5 bg-transparent border border-border text-text-muted px-2 py-2 rounded text-sm cursor-pointer hover:border-accent hover:text-accent"
-                  >
-                    Cancel this listing
-                  </button>
-                  <ListingPhotoUploader listingId={existingListing.id} albumId={album.id} coverUrl={album.imageUrl} sleeveCondition={localSleeveCondition} mediaCondition={localMediaCondition} />
-                </div>
-              ) : listed ? (
-                <p className="text-accent text-sm text-center">Listed for sale in your marketplace!</p>
-              ) : pricingCheck ? (
-                <div className="text-sm">
-                  <p className="text-text mb-1 font-semibold">
-                    ${Number(price).toFixed(2)} is {pricingCheck.farLabel} what similar copies list for
-                  </p>
-                  <p className="text-text-muted mb-3">
-                    This is {pricingCheck.comparisonText} ({pricingCheck.count} comparable listing{pricingCheck.count === 1 ? '' : 's'} of {pricingCheck.scope === 'pressing' ? 'this pressing' : 'this album, other pressings may differ'}, ${pricingCheck.minPrice.toFixed(2)}–${pricingCheck.maxPrice.toFixed(2)}).
-                  </p>
-                  <div className="flex gap-2">
-                    <button onClick={handleConfirmListing} className="flex-1 bg-accent text-bg border-0 px-2 py-2 rounded text-sm cursor-pointer">
-                      {`List at $${Number(price).toFixed(2)}`}
-                    </button>
-                    <button onClick={handleAdjustPrice} className="flex-1 bg-transparent border border-border text-text-muted px-2 py-2 rounded text-sm cursor-pointer">
-                      Change price
-                    </button>
-                  </div>
-                </div>
-              ) : isListing ? (
-                <form onSubmit={handleCreateListing}>
-                  <div className="flex gap-2.5 items-center mb-2.5">
-                    <input
-                      type="number"
-                      step="0.01"
-                      placeholder="Price ($)"
-                      value={price}
-                      onChange={(event) => setPrice(event.target.value)}
-                      className={fieldClass}
-                    />
-                    <select value={listingType} onChange={(event) => setListingType(event.target.value)} className={fieldClass}>
-                      <option value="fixed">Fixed price</option>
-                      <option value="fixed_or_trade">Fixed price or trade</option>
-                      <option value="trade">Open to trade only</option>
-                      <option value="auction">Auction</option>
-                    </select>
-                  </div>
-                  <PriceSuggestion item={{ ...album, mediaCondition: localMediaCondition || album.mediaCondition }} onUse={setPrice} />
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    placeholder='Shipping ($) — leave blank to say "contact seller"'
-                    value={shippingPrice}
-                    onChange={(event) => setShippingPrice(event.target.value)}
-                    className={`${fieldClass} w-full mb-2`}
-                  />
-                  {wantsTradeInfo && (
-                    <input
-                      type="text"
-                      placeholder="What would you accept in trade? (e.g. any Coltrane VG+ or better)"
-                      value={tradePreference}
-                      onChange={(event) => setTradePreference(event.target.value)}
-                      className={`${fieldClass} w-full mt-2 mb-2`}
-                    />
-                  )}
-                  {isAuction && (
-                    <>
-                      <select value={auctionDuration} onChange={(event) => setAuctionDuration(event.target.value)} className={`${fieldClass} w-full mt-2 mb-2`}>
-                        <option value="1">1 day</option>
-                        <option value="3">3 days</option>
-                        <option value="5">5 days</option>
-                        <option value="7">7 days</option>
-                        <option value="10">10 days</option>
-                      </select>
-                      <label className="text-xs text-text-muted block mb-1">
-                        Start time (optional — leave blank to start immediately)
-                      </label>
-                      <input
-                        type="datetime-local"
-                        value={scheduledStart}
-                        onChange={(event) => setScheduledStart(event.target.value)}
-                        className={`${fieldClass} w-full mb-2`}
-                      />
-                    </>
-                  )}
-                  {formError && <p className="text-[#c1666b] text-sm m-0">{formError}</p>}
-                  <button
-                    type="submit"
-                    disabled={checkingPricing}
-                    className="w-full bg-accent text-bg border-0 px-2 py-2 rounded text-sm cursor-pointer disabled:opacity-60"
-                  >
-                    {checkingPricing ? 'Checking price...' : isAuction ? 'Start auction' : listingType === 'trade' ? 'List for trade' : 'List for sale'}
-                  </button>
-                </form>
-              ) : (
-                <button
-                  onClick={() => setIsListing(true)}
-                  className="w-full bg-accent text-bg border-0 px-2 py-2 rounded text-sm cursor-pointer"
-                >
-                  List for sale
-                </button>
-              )}
-            </div>
-          )}
         </div>
       </div>
 
