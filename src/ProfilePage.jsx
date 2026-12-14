@@ -496,7 +496,7 @@ function ProfilePage() {
 
   // Opens the About tab and brings the reviews into view.
   function openReviews() {
-    setTab('about')
+    setTab('marketplace')
     setTimeout(() => document.getElementById('reviews')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
   }
 
@@ -751,7 +751,6 @@ function ProfilePage() {
   const aboutBody = (
     <div className="flex flex-col lg:flex-row gap-8 items-start">
       <div className="flex-1 min-w-0 flex flex-col gap-6 w-full">
-        <div id="reviews" className="scroll-mt-4"><ReviewsSection sellerId={userId} /></div>
         <GearSection
           userId={userId}
           isOwnProfile={isOwnProfile}
@@ -788,7 +787,7 @@ function ProfilePage() {
     <div className="flex flex-col gap-6 font-sans">
       <div className="flex items-baseline justify-between gap-3 flex-wrap">
         <h2 className={sectionHeading}>{isOwnProfile ? 'My marketplace' : `${name}'s marketplace`}</h2>
-        <Link to={`/profile/${userId}/marketplace`} className="text-[13px] text-accent no-underline">Open the full marketplace →</Link>
+        <Link to={`/profile/${userId}/marketplace`} className="text-[13px] text-accent no-underline">Open the full page &rarr;</Link>
       </div>
       {isOwnProfile && <SellerDashboard sellerStatsLoading={sellerStatsLoading} sellerStats={sellerStats} />}
       {listedAlbums.length === 0 ? (
@@ -804,6 +803,7 @@ function ProfilePage() {
           onSelect={(album) => { setTab(null); setSelectedAlbum(album) }}
         />
       )}
+      <div id="reviews" className="scroll-mt-4 border-t border-border pt-6"><ReviewsSection sellerId={userId} /></div>
     </div>
   )
 
@@ -1075,7 +1075,6 @@ function ProfilePage() {
           active={tab === 'crates' ? null : tab}
           onChange={changeTab}
           isOwnProfile={isOwnProfile}
-          showActivity={isOwnProfile}
           hasMarketplace={isFollowing && (isOwnProfile || hasListings)}
         />
 
