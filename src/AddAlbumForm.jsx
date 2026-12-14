@@ -127,6 +127,16 @@ function AddAlbumForm({
 
   useEffect(() => {
     if (editingAlbum) {
+      // Moving from one album to the next (the identify queue) must not keep the last album's matches.
+      setDiscogsResults([])
+      setVersions([])
+      setSavedChoices(null)
+      setPickedTitle('')
+      setPickedArtist('')
+      setDiscogsError('')
+      setScanNote('')
+      lastAutoKey.current = ''
+      lastFilterKey.current = ''
       setDetailsOpen(true)
       setTitle(editingAlbum.title || '')
       setArtist(editingAlbum.artist || '')

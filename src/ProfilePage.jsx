@@ -86,6 +86,10 @@ function ProfilePage() {
     return () => window.removeEventListener('vv:album-cover-changed', onCover)
   }, [])
   const [editingAlbum, setEditingAlbum] = useState(null)
+  // "Identify all": walks through the albums that still need an exact pressing, one at a time.
+  const [queue, setQueue] = useState(null)
+  const [queueResult, setQueueResult] = useState(null)
+  const queueBarRef = useRef(null)
   const [showImportModal, setShowImportModal] = useState(false)
   const [showScanCrateModal, setShowScanCrateModal] = useState(false)
   const [showAddAlbum, setShowAddAlbum] = useState(false)
@@ -336,9 +340,56 @@ function ProfilePage() {
     const updatedRow = rowToAlbum(data[0])
     const withUpdate = albums.map((album) => (album.id === updatedRow.id ? { ...album, ...updatedRow } : album))
     setAlbums(withUpdate)
-    setEditingAlbum(null)
     refreshRarity(withUpdate)
+    if (queue && queue.ids[queue.index] === updatedRow.id) {
+      // Saved without picking a pressing counts as skipped, so the summary stays honest.
+      advanceQueue(withUpdate, updatedRow.pressingStatus === 'confirmed' || updatedRow.pressingStatus === 'verified' ? 'saved' : 'skipped')
+    } else {
+      setEditingAlbum(null)
+    }
   }
+
+  function startIdentifyQueue() {
+    const ids = realAlbums.filter(needsId).map((a) => a.id)
+    if (ids.length === 0) return
+    const first = realAlbums.find((a) => a.id === ids[0])
+    setQueueResult(null)
+    setSelectedAlbum(null)
+    setShowAddAlbum(false)
+    setQueue({ ids, index: 0, saved: 0, skipped: 0 })
+    setEditingAlbum({ ...first, __identify: true })
+  }
+
+  // Opens the next album that still needs an ID, or ends the queue and shows the tally.
+  function advanceQueue(currentAlbums, outcome) {
+    if (!queue) return false
+    const saved = queue.saved + (outcome === 'saved' ? 1 : 0)
+    const skipped = queue.skipped + (outcome === 'skipped' ? 1 : 0)
+    for (let i = queue.index + 1; i < queue.ids.length; i++) {
+      const next = currentAlbums.find((a) => a && a.id === queue.ids[i])
+      if (next && needsId(next)) {
+        setQueue({ ...queue, index: i, saved, skipped })
+        setEditingAlbum({ ...next, __identify: true })
+        return true
+      }
+    }
+    setQueue(null)
+    setQueueResult({ saved, skipped })
+    setEditingAlbum(null)
+    setShowAddAlbum(false)
+    return false
+  }
+
+  function stopQueue() {
+    if (queue && (queue.saved > 0 || queue.skipped > 0)) setQueueResult({ saved: queue.saved, skipped: queue.skipped, stopped: true })
+    setQueue(null)
+    setEditingAlbum(null)
+    setShowAddAlbum(false)
+  }
+
+  useEffect(() => {
+    if (queue && queueBarRef.current) queueBarRef.current.scrollIntoView({ block: 'nearest' })
+  }, [queue?.index])
 
   // Carries out a pending delete now (timer ran out, or another delete is starting).
   async function commitPendingDelete() {
@@ -660,7 +711,7 @@ function ProfilePage() {
       onAddAlbum={async (album) => { const result = await handleAddAlbum(album); if (result?.ok !== false) setShowAddAlbum(false); return result }}
       onUpdateAlbum={(album) => { handleUpdateAlbum(album); setShowAddAlbum(false) }}
       editingAlbum={editingAlbum}
-      onCancelEdit={() => { setEditingAlbum(null); setShowAddAlbum(false) }}
+      onCancelEdit={() => { setQueue(null); setEditingAlbum(null); setShowAddAlbum(false) }}
       existingTitles={existingTitles}
       existingArtists={existingArtists}
       existingLabels={existingLabels}
@@ -880,6 +931,24 @@ function ProfilePage() {
             </div>
           )}
 
+          {isOwnProfile && !editingAlbum && !selectMode && (needsIdCount > 0 || queueResult) && (
+            <div className="flex items-center justify-between gap-3 flex-wrap bg-surface border border-border rounded px-4 py-3 font-sans text-sm">
+              <span className="text-text">
+                {queueResult
+                  ? `${queueResult.stopped ? 'Stopped' : 'Finished'}: ${queueResult.saved} identified, ${queueResult.skipped} skipped.${needsIdCount > 0 ? ` ${needsIdCount} still need a pressing ID.` : ' Every album on your shelf has an exact pressing now.'}`
+                  : `${needsIdCount} album${needsIdCount === 1 ? '' : 's'} on your shelf ${needsIdCount === 1 ? "doesn't" : "don't"} have an exact pressing yet.`}
+              </span>
+              <span className="flex items-center gap-3">
+                {needsIdCount > 0 && (
+                  <button type="button" onClick={startIdentifyQueue} className="bg-accent text-bg border-0 rounded px-3 py-1.5 text-[13px] cursor-pointer">
+                    {queueResult ? 'Keep going' : 'Identify them one by one'}
+                  </button>
+                )}
+                {queueResult && <button type="button" onClick={() => setQueueResult(null)} aria-label="Dismiss" className="bg-transparent border-0 text-text-muted text-lg cursor-pointer">&times;</button>}
+              </span>
+            </div>
+          )}
+
           {showStrip && topRarest.length > 0 && (
             <div className="flex flex-col gap-3">
               <p className="m-0 font-mono text-[10px] tracking-wider uppercase text-text-muted">
@@ -1089,9 +1158,22 @@ function ProfilePage() {
       {/* Narrow-screen fallback for the shelf's selected album — at lg+ the
           sticky panel above already handles it, so this renders nothing. */}
       {isOwnProfile && editingAlbum && (
-        <SidePanel onClose={() => { setEditingAlbum(null); setShowAddAlbum(false) }} width={520} dismissible={false}>
+        <SidePanel onClose={() => { setQueue(null); setEditingAlbum(null); setShowAddAlbum(false) }} width={520} dismissible={false}>
           <div className="p-5 pt-12">
-            <p className="m-0 mb-3 font-mono text-[10px] tracking-wider uppercase text-text-muted">Edit album</p>
+            <p className="m-0 mb-3 font-mono text-[10px] tracking-wider uppercase text-text-muted">{queue ? 'Identify pressings' : 'Edit album'}</p>
+            {queue && (
+              <div ref={queueBarRef} className="mb-4 border border-accent bg-bg rounded p-3 font-sans">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="m-0 text-[13px] font-semibold text-text">{queue.index + 1} of {queue.ids.length}</p>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => advanceQueue(albums, 'skipped')} className="text-[12px] border border-border-strong bg-surface text-text rounded px-2.5 py-1 cursor-pointer">Skip</button>
+                    <button type="button" onClick={stopQueue} className="text-[12px] border border-border bg-transparent text-text-muted rounded px-2.5 py-1 cursor-pointer">Stop</button>
+                  </div>
+                </div>
+                <div className="h-1 bg-border rounded mt-2"><div className="h-1 bg-accent rounded" style={{ width: `${(queue.index / queue.ids.length) * 100}%` }} /></div>
+                <p className="m-0 mt-2 text-[12px] text-text-muted">Choose the pressing that matches your copy, then press Save changes and the next album opens. A photo of the runout (the etching by the label) is the surest match. If you can&rsquo;t tell, press Skip; it stays on your Needs pressing ID list.</p>
+              </div>
+            )}
             {albumForm}
           </div>
         </SidePanel>
