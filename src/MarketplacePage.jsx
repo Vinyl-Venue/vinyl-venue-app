@@ -45,6 +45,7 @@ function MarketplacePage() {
   const [averages, setAverages] = useState(new Map())
   const [quick, setQuick] = useState({ wishlist: false, following: false, trade: false, under25: false })
   const [visibleCount, setVisibleCount] = useState(24)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [boardOpen, setBoardOpen] = useState(() => {
     // Open by default only on wide screens, where there's room for the board,
     // the listings and the detail panel side by side.
@@ -460,6 +461,15 @@ function MarketplacePage() {
   const filtersActive =
     normalizedSearch || genreFilter || listingTypeFilter || conditionFilter || minPrice !== '' || maxPrice !== '' || quickActive
 
+  const quickLabels = { wishlist: 'Matches my Most Wanted', following: 'From people I follow', trade: 'Trade only', under25: 'Under $25' }
+  const activeChips = [
+    genreFilter && { key: 'genre', label: genreFilter, clear: () => setGenreFilter('') },
+    listingTypeFilter && { key: 'type', label: LISTING_TYPE_LABELS[listingTypeFilter] || listingTypeFilter, clear: () => setListingTypeFilter('') },
+    conditionFilter && { key: 'cond', label: `Condition: ${conditionFilter}`, clear: () => setConditionFilter('') },
+    (minPrice !== '' || maxPrice !== '') && { key: 'price', label: `$${minPrice === '' ? '0' : minPrice}\u2013${maxPrice === '' ? 'any' : `$${maxPrice}`}`, clear: () => { setMinPrice(''); setMaxPrice('') } },
+    ...Object.keys(quickLabels).filter((k) => quick[k]).map((k) => ({ key: `q-${k}`, label: quickLabels[k], clear: () => setQuick((q) => ({ ...q, [k]: false })) }))
+  ].filter(Boolean)
+
   function clearFilters() {
     setSearchText('')
     setGenreFilter('')
@@ -602,7 +612,7 @@ function MarketplacePage() {
 
               <div className="flex flex-col gap-7 mb-7">
                 <YourBidsStrip userId={user?.id} listings={listings} watch={watch} onSelect={setSelectedListing} />
-                <LiveAuctions auctions={liveAuctions} onSelect={setSelectedListing} watch={watch} />
+                <LiveAuctions auctions={liveAuctions} onSelect={setSelectedListing} watch={watch} hideWhenEmpty />
                 <UpcomingAuctions auctions={upcomingAuctions} onSelect={setSelectedListing} watch={watch} />
                 <MostWantedRail variant="row" userId={user?.id} ownedKeys={ownedKeys} listings={listings} onItemClick={handleMostWantedClick} />
                 <SuggestedRow items={suggested} onSelect={setSelectedListing} />
@@ -622,145 +632,141 @@ function MarketplacePage() {
               </div>
 
               <h2 className="m-0 font-serif italic font-normal text-[28px] leading-tight text-text mb-3">All listings</h2>
-              <div ref={listingsSectionRef} className="flex flex-wrap items-center gap-2.5 mb-4 font-sans">
-                <input
-                  type="text"
-                  placeholder="Search title or artist..."
-                  value={searchText}
-                  onChange={(event) => setSearchText(event.target.value)}
-                  className="bg-surface border border-border text-text px-3 py-2 rounded text-sm w-full sm:w-64"
-                />
-
-                <select
-                  value={genreFilter}
-                  onChange={(event) => setGenreFilter(event.target.value)}
-                  className="bg-surface border border-border text-text px-2.5 py-2 rounded text-sm"
-                >
-                  <option value="">All genres</option>
-                  {availableGenres.map((genre) => (
-                    <option key={genre} value={genre}>{genre}</option>
-                  ))}
-                </select>
-
-                <select
-                  value={listingTypeFilter}
-                  onChange={(event) => setListingTypeFilter(event.target.value)}
-                  className="bg-surface border border-border text-text px-2.5 py-2 rounded text-sm"
-                >
-                  <option value="">All listing types</option>
-                  {Object.entries(LISTING_TYPE_LABELS).map(([value, label]) => (
-                    <option key={value} value={value}>{label}</option>
-                  ))}
-                </select>
-
-                <select
-                  value={conditionFilter}
-                  onChange={(event) => setConditionFilter(event.target.value)}
-                  className="bg-surface border border-border text-text px-2.5 py-2 rounded text-sm"
-                >
-                  <option value="">All conditions</option>
-                  {availableConditions.map((condition) => (
-                    <option key={condition} value={condition}>{condition}</option>
-                  ))}
-                </select>
-
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  placeholder="Min $"
-                  value={minPrice}
-                  onChange={(event) => setMinPrice(event.target.value)}
-                  className="bg-surface border border-border text-text px-2.5 py-2 rounded text-sm w-24"
-                />
-                <span className="text-text-muted text-sm">–</span>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  placeholder="Max $"
-                  value={maxPrice}
-                  onChange={(event) => setMaxPrice(event.target.value)}
-                  className="bg-surface border border-border text-text px-2.5 py-2 rounded text-sm w-24"
-                />
-
-                <select
-                  value={sortOption}
-                  onChange={(event) => setSortOption(event.target.value)}
-                  className="bg-surface border border-border text-text px-2.5 py-2 rounded text-sm"
-                >
-                  <option value="newest">Newest first</option>
-                  <option value="price_asc">Price: low to high</option>
-                  <option value="price_desc">Price: high to low</option>
-                  {averages.size > 0 && <option value="deal">Best deal</option>}
-                </select>
-
-                {filtersActive && (
-                  <button
-                    onClick={clearFilters}
-                    className="bg-transparent border border-border text-text-muted px-3 py-2 rounded text-sm cursor-pointer hover:border-accent hover:text-accent"
+              <div ref={listingsSectionRef} className="flex flex-col gap-3 mb-4 font-sans">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <input
+                    type="text"
+                    placeholder="Search title or artist..."
+                    value={searchText}
+                    onChange={(event) => setSearchText(event.target.value)}
+                    className="bg-surface border border-border text-text px-3 py-2 rounded text-sm flex-1 basis-48 min-w-0"
+                  />
+                  <select
+                    value={sortOption}
+                    onChange={(event) => setSortOption(event.target.value)}
+                    aria-label="Sort"
+                    className="bg-surface border border-border text-text px-2.5 py-2 rounded text-sm"
                   >
-                    Clear filters
+                    <option value="newest">Newest first</option>
+                    <option value="price_asc">Price: low to high</option>
+                    <option value="price_desc">Price: high to low</option>
+                    {averages.size > 0 && <option value="deal">Best deal</option>}
+                  </select>
+                  <button
+                    onClick={() => setFiltersOpen((v) => !v)}
+                    aria-expanded={filtersOpen}
+                    className={`px-3 py-2 rounded text-sm cursor-pointer border ${filtersOpen || activeChips.length > 0 ? 'bg-text text-bg border-text' : 'bg-surface text-text border-border'}`}
+                  >
+                    Filters{activeChips.length > 0 ? ` (${activeChips.length})` : ''}
                   </button>
+                  <div className="flex gap-1 bg-surface border border-border rounded-full p-1" role="group" aria-label="View">
+                    {[['wall', 'Wall', 'Listings on a virtual record shelf, grouped by genre'], ['grid', 'Grid', 'A compact grid of covers'], ['crates', 'Crates', 'Genre stacks you can flip through']].map(([value, label, hint]) => (
+                      <button
+                        key={value}
+                        onClick={() => setMarketplaceView(value)}
+                        title={hint}
+                        className={`text-[10px] uppercase tracking-wider px-3 py-1 rounded-full cursor-pointer border-0 whitespace-nowrap ${
+                          marketplaceView === value ? 'bg-accent text-bg' : 'bg-transparent text-text-muted'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {filtersOpen && (
+                  <div className="flex flex-col gap-3 p-3 border border-border bg-surface rounded">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <select
+                        value={genreFilter}
+                        onChange={(event) => setGenreFilter(event.target.value)}
+                        aria-label="Genre"
+                        className="bg-bg border border-border text-text px-2.5 py-2 rounded text-sm"
+                      >
+                        <option value="">All genres</option>
+                        {availableGenres.map((genre) => (
+                          <option key={genre} value={genre}>{genre}</option>
+                        ))}
+                      </select>
+                      <select
+                        value={listingTypeFilter}
+                        onChange={(event) => setListingTypeFilter(event.target.value)}
+                        aria-label="Listing type"
+                        className="bg-bg border border-border text-text px-2.5 py-2 rounded text-sm"
+                      >
+                        <option value="">All listing types</option>
+                        {Object.entries(LISTING_TYPE_LABELS).map(([value, label]) => (
+                          <option key={value} value={value}>{label}</option>
+                        ))}
+                      </select>
+                      <select
+                        value={conditionFilter}
+                        onChange={(event) => setConditionFilter(event.target.value)}
+                        aria-label="Condition"
+                        className="bg-bg border border-border text-text px-2.5 py-2 rounded text-sm"
+                      >
+                        <option value="">All conditions</option>
+                        {availableConditions.map((condition) => (
+                          <option key={condition} value={condition}>{condition}</option>
+                        ))}
+                      </select>
+                      <span className="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          placeholder="Min $"
+                          value={minPrice}
+                          onChange={(event) => setMinPrice(event.target.value)}
+                          className="bg-bg border border-border text-text px-2.5 py-2 rounded text-sm w-24"
+                        />
+                        <span className="text-text-muted text-sm">&ndash;</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          placeholder="Max $"
+                          value={maxPrice}
+                          onChange={(event) => setMaxPrice(event.target.value)}
+                          className="bg-bg border border-border text-text px-2.5 py-2 rounded text-sm w-24"
+                        />
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {[
+                        { key: 'wishlist', label: 'Matches my Most Wanted' },
+                        { key: 'following', label: 'From people I follow' },
+                        { key: 'trade', label: 'Trade only' },
+                        { key: 'under25', label: 'Under $25' }
+                      ].map((chip) => (
+                        <button
+                          key={chip.key}
+                          onClick={() => setQuick((q) => ({ ...q, [chip.key]: !q[chip.key] }))}
+                          aria-pressed={quick[chip.key]}
+                          className={`font-mono text-[10px] tracking-wider uppercase px-3 py-1.5 rounded-full cursor-pointer border ${
+                            quick[chip.key] ? 'bg-accent text-bg border-accent' : 'bg-transparent text-text-muted border-border hover:border-accent'
+                          }`}
+                        >
+                          {chip.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 )}
-              </div>
 
-              <div className="flex flex-wrap items-center gap-2 mb-4 font-sans">
-                <span className="text-xs text-text-muted">Quick filters:</span>
-                {[
-                  { key: 'wishlist', label: 'Matches my Most wanted' },
-                  { key: 'following', label: 'From people I follow' },
-                  { key: 'trade', label: 'Trade only' },
-                  { key: 'under25', label: 'Under $25' }
-                ].map((chip) => (
-                  <button
-                    key={chip.key}
-                    onClick={() => setQuick((q) => ({ ...q, [chip.key]: !q[chip.key] }))}
-                    aria-pressed={quick[chip.key]}
-                    className={`font-mono text-[10px] tracking-wider uppercase px-3 py-1.5 rounded-full cursor-pointer border ${
-                      quick[chip.key] ? 'bg-accent text-bg border-accent' : 'bg-transparent text-text-muted border-border hover:border-accent'
-                    }`}
-                  >
-                    {chip.label}
-                  </button>
-                ))}
-                <span className="ml-auto text-xs text-text-muted">{filteredListings.length} listing{filteredListings.length === 1 ? '' : 's'}</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {activeChips.map((chip) => (
+                    <button key={chip.key} onClick={chip.clear} aria-label={`Remove filter ${chip.label}`} className="text-xs border border-border-strong bg-surface text-text px-2.5 py-1 rounded-full cursor-pointer hover:border-accent">
+                      {chip.label} &times;
+                    </button>
+                  ))}
+                  {filtersActive && (
+                    <button onClick={clearFilters} className="bg-transparent border-0 text-accent text-xs underline cursor-pointer p-0">Clear all</button>
+                  )}
+                  <span className="ml-auto text-xs text-text-muted">{filteredListings.length} listing{filteredListings.length === 1 ? '' : 's'}</span>
+                </div>
               </div>
-
-              {/* Same three view options as the Shelf, for visual
-                  continuity across the app. */}
-              <div className="flex gap-1 mb-4 bg-surface border border-border rounded-full p-1 w-fit font-sans">
-                <button
-                  onClick={() => setMarketplaceView('wall')}
-                  className={`text-[10px] uppercase tracking-wider px-3 py-1 rounded-full cursor-pointer border-0 whitespace-nowrap ${
-                    marketplaceView === 'wall' ? 'bg-accent text-bg' : 'bg-transparent text-text-muted'
-                  }`}
-                >
-                  Wall
-                </button>
-                <button
-                  onClick={() => setMarketplaceView('grid')}
-                  className={`text-[10px] uppercase tracking-wider px-3 py-1 rounded-full cursor-pointer border-0 whitespace-nowrap ${
-                    marketplaceView === 'grid' ? 'bg-accent text-bg' : 'bg-transparent text-text-muted'
-                  }`}
-                >
-                  Grid
-                </button>
-                <button
-                  onClick={() => setMarketplaceView('crates')}
-                  className={`text-[10px] uppercase tracking-wider px-3 py-1 rounded-full cursor-pointer border-0 whitespace-nowrap ${
-                    marketplaceView === 'crates' ? 'bg-accent text-bg' : 'bg-transparent text-text-muted'
-                  }`}
-                >
-                  Crates
-                </button>
-              </div>
-
-              <p className="text-[11px] text-text-faint font-sans mb-4 -mt-2">
-                {marketplaceView === 'wall' && 'Browse listings on a virtual record shelf, grouped by genre.'}
-                {marketplaceView === 'grid' && 'A compact grid of covers — fastest way to scan everything for sale.'}
-                {marketplaceView === 'crates' && 'Flip through genre-grouped stacks with depth and a filmstrip.'}
-              </p>
 
               {loading && <SkeletonGrid />}
               {!loading && filtersActive && filteredListings.length === 0 ? (

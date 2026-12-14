@@ -28,12 +28,15 @@ function MostWantedRail({ userId, ownedKeys, listings, onItemClick, variant = 'c
   const ownedCount = items.filter((item) => ownedKeys.has(fuzzyMatchKey(item))).length
 
   if (variant === 'row') {
-    if (!loading && items.length === 0) return null
+    // Only records someone is selling, or that you own, are worth a tile here; a row of "none listed" is noise.
+    const actionable = items.filter((item) => ownedKeys.has(fuzzyMatchKey(item)) || listingCount(item) > 0)
+    if (loading || actionable.length === 0) return null
     return (
       <div className="lg:hidden flex flex-col gap-2 font-sans">
         <h2 className="m-0 font-serif italic font-normal text-[28px] leading-tight text-text">Most Wanted</h2>
         <div className="flex gap-2.5 overflow-x-auto pb-2 [scrollbar-width:thin]">
-          {items.map((item, i) => {
+          {actionable.map((item) => {
+            const i = items.indexOf(item)
             const owned = ownedKeys.has(fuzzyMatchKey(item))
             const count = listingCount(item)
             return (
