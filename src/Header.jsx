@@ -17,6 +17,7 @@ import Logo from './Logo'
 // This mirrors the mobile bottom tab bar, so desktop and mobile share
 // one nav shape with one fewer destination than before.
 const NAV_LINKS = [
+  { to: '/home', label: 'Home' },
   { to: '/marketplace', label: 'Marketplace' },
   { to: '/orders', label: 'Orders', matchPaths: ['/orders', '/purchases', '/trade-offers'] },
   { to: '/discover', label: 'Discover' },
@@ -27,12 +28,21 @@ const NAV_LINKS = [
 // Trade Offers folds into Orders (all three of /orders, /purchases,
 // and /trade-offers converge on TransactionsPage — see NAV_LINKS above).
 const BOTTOM_TABS = [
+  { key: 'home', label: 'Home', to: '/home', icon: HomeIcon },
   { key: 'shelf', label: 'Shelf', icon: ShelfIcon },
   { key: 'marketplace', label: 'Market', to: '/marketplace', icon: MarketplaceIcon },
   { key: 'orders', label: 'Orders', to: '/orders', icon: OrdersIcon, matchPaths: ['/orders', '/purchases', '/trade-offers'] },
-  { key: 'discover', label: 'Discover', to: '/discover', icon: DiscoverIcon },
-  { key: 'feed', label: 'Feed', to: '/activity', icon: FeedIcon }
+  { key: 'discover', label: 'Discover', to: '/discover', icon: DiscoverIcon }
 ]
+
+function HomeIcon() {
+  return (
+    <svg width="19" height="19" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <path d="M3 9.5L10 3.5L17 9.5" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+      <path d="M5 8.5V16.5H15V8.5" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+    </svg>
+  )
+}
 
 function ShelfIcon() {
   return (
@@ -123,7 +133,7 @@ function Header() {
       {user && <TickerBar />}
       <header className="px-5 md:px-10 py-5 border-b border-border">
         <div className="flex justify-between items-center">
-          <Link to="/" className="no-underline flex-shrink-0">
+          <Link to={user ? '/home' : '/'} className="no-underline flex-shrink-0">
             <h1 className="m-0">
               <Logo layout="inline" size={40} />
             </h1>

@@ -42,7 +42,7 @@ function SignInPage() {
       localStorage.removeItem('vinylVenueRememberedEmail')
     }
 
-    navigate('/dashboard')
+    navigate('/home')
   }
 
   const inputClass = "bg-surface border border-border text-text px-3 py-2.5 rounded font-sans text-sm"

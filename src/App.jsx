@@ -28,6 +28,7 @@ const BoardPage = lazy(() => import('./BoardPage'))
 const BoardTopicPage = lazy(() => import('./BoardTopicPage'))
 const SearchResultsPage = lazy(() => import('./SearchResultsPage'))
 const ActivityPage = lazy(() => import('./ActivityPage'))
+const HomePage = lazy(() => import('./HomePage'))
 const DigestPage = lazy(() => import('./DigestPage'))
 const TermsPage = lazy(() => import('./TermsPage'))
 const PrivacyPage = lazy(() => import('./PrivacyPage'))
@@ -43,8 +44,7 @@ const EventGuestPage = lazy(() => import('./events/EventGuestPage'))
 // /dashboard alive as a redirect rather than a 404, in case anything (e.g.
 // the sign-in flow) still navigates there directly.
 function DashboardRedirect() {
-  const { user } = useAuth()
-  return <Navigate to={`/profile/${user.id}`} replace />
+  return <Navigate to="/home" replace />
 }
 
 function App() {
@@ -109,6 +109,14 @@ function App() {
             element={
               <ProtectedRoute>
                 <SearchResultsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/home"
+            element={
+              <ProtectedRoute>
+                <HomePage />
               </ProtectedRoute>
             }
           />
