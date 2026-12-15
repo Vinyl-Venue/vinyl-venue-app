@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from './supabaseClient'
 import { useAuth } from './AuthContext'
 import Header from './Header'
+import { downloadMyData } from './profile/exportMyData'
 
 // Shown to people who can't get into the email they signed up with.
 // Set this to a real inbox before launch; while empty, the help line points to the site owner.
@@ -26,6 +27,20 @@ function SettingsPage() {
   const [emailErr, setEmailErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [resetMsg, setResetMsg] = useState('')
+  const [exporting, setExporting] = useState(false)
+  const [exportMsg, setExportMsg] = useState('')
+
+  async function exportData() {
+    setExporting(true)
+    setExportMsg('')
+    try {
+      const r = await downloadMyData(user.id)
+      setExportMsg(`Downloaded ${r.albums} album${r.albums === 1 ? '' : 's'} and your history, wishlist, listings and crates. Open the .csv files in Excel, Numbers or Google Sheets.`)
+    } catch (e) {
+      setExportMsg(`Could not build the download: ${e.message}`)
+    }
+    setExporting(false)
+  }
 
   useEffect(() => {
     if (!user) return
@@ -133,8 +148,10 @@ function SettingsPage() {
         </Section>
 
         <Section title="Your data">
-          <p className="text-sm text-text-muted mt-0">Use Export CSV on your shelf to download your whole collection as a spreadsheet.</p>
-          <Link to={`/profile/${user?.id}`} className="text-accent text-sm">Go to my shelf</Link>
+          <p className="text-sm text-text-muted mt-0">Download everything you have put on Vinyl Venue: every album with all its details, the history of each copy, your wishlist, listings, crates, favorites and gear. You get one ZIP of spreadsheet (.csv) files.</p>
+          <button onClick={exportData} disabled={exporting} className={`${btnClass} disabled:opacity-60`}>{exporting ? 'Preparing your download...' : 'Download my data'}</button>
+          {exportMsg && <p className="text-sm text-text-muted mt-2 mb-0">{exportMsg}</p>}
+          <p className="text-sm text-text-muted mt-3 mb-0">To edit your shelf in a spreadsheet and upload it back, use Export CSV and Import CSV under More on your shelf. <Link to={`/profile/${user?.id}`} className="text-accent">Go to my shelf</Link></p>
         </Section>
 
         <Section title="Legal">
