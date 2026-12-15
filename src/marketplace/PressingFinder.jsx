@@ -18,7 +18,7 @@ function fingerprint(pv) {
   return [...new Set(ids)].sort().join('|')
 }
 function collapseDuplicates(list, previews, enabled) {
-  if (!enabled) return { list, removed: 0 }
+  if (!enabled) return { list, removed: 0, dupIds: new Map() }
   const groups = new Map()
   for (const c of list) {
     const k = outwardKey(c)
@@ -27,6 +27,7 @@ function collapseDuplicates(list, previews, enabled) {
   }
   const drop = new Set()
   const extra = new Map()
+  const dupIds = new Map()
   for (const members of groups.values()) {
     if (members.length < 2 || members.some((m) => !previews[m.id])) continue
     const byFp = new Map()
@@ -41,9 +42,10 @@ function collapseDuplicates(list, previews, enabled) {
       const keep = same.reduce((a, b) => ((b.have || 0) > (a.have || 0) ? b : a))
       same.forEach((d) => { if (d !== keep) drop.add(d.id) })
       extra.set(keep.id, same.length - 1)
+      dupIds.set(keep.id, same.filter((d) => d !== keep).map((d) => d.id))
     }
   }
-  return { list: list.filter((c) => !drop.has(c.id)).map((c) => (extra.has(c.id) ? { ...c, dupes: extra.get(c.id) } : c)), removed: drop.size }
+  return { list: list.filter((c) => !drop.has(c.id)).map((c) => (extra.has(c.id) ? { ...c, dupes: extra.get(c.id) } : c)), removed: drop.size, dupIds }
 }
 function runoutLines(pv) {
   if (!pv) return []
@@ -118,7 +120,7 @@ function Badges({ c, popular, check, twins, runout }) {
 
 // Guided "which pressing do you have?" — asks one easy question at a time,
 // then shows photos side by side once only a few candidates are left.
-function PressingFinder({ candidates, onPick, onCantTell, loadingId, barcode, entered = null, total = null, onLoadMore = null }) {
+function PressingFinder({ candidates, onPick, onCantTell, onReject = null, loadingId, barcode, entered = null, total = null, onLoadMore = null }) {
   // What the user already typed in the form (label, catalogue no., country, year, edition).
   // Pressings that fit it are ranked first and badged, but nothing is hidden.
   const enteredKey = JSON.stringify(entered || {})
@@ -375,14 +377,25 @@ function PressingFinder({ candidates, onPick, onCantTell, loadingId, barcode, en
                   {c.dupes > 0 && <span className="block mt-1 text-[11px] text-text-faint">Discogs lists {c.dupes + 1} entries for this exact pressing.</span>}
                   <Badges c={c} popular={c.id === popularId} check={checks.get(c.id)} twins={twinCounts.get(c.id)} runout={runoutResults.get(c.id)} />
                 </div>
-                <button
-                  type="button"
-                  disabled={loadingId === c.id}
-                  onClick={() => onPick(c, { runout: runoutResults.get(c.id)?.status })}
-                  className="mt-auto text-[13px] bg-accent text-bg border-0 rounded px-3 py-1.5 cursor-pointer disabled:opacity-60"
-                >
-                  {loadingId === c.id ? 'Loading...' : 'This is mine'}
-                </button>
+                <div className="mt-auto flex flex-col gap-1.5">
+                  <button
+                    type="button"
+                    disabled={loadingId === c.id}
+                    onClick={() => onPick(c, { runout: runoutResults.get(c.id)?.status, dupIds: dedup.dupIds.get(c.id) || [] })}
+                    className="text-[13px] bg-accent text-bg border-0 rounded px-3 py-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    {loadingId === c.id ? 'Loading...' : 'This is mine'}
+                  </button>
+                  {onReject && (
+                    <button
+                      type="button"
+                      onClick={() => onReject([c.id, ...(dedup.dupIds.get(c.id) || [])])}
+                      className="text-[12px] text-text-muted bg-transparent border border-border rounded px-3 py-1 cursor-pointer hover:border-accent"
+                    >
+                      Not a match
+                    </button>
+                  )}
+                </div>
               </div>
             )
           })}
@@ -393,7 +406,7 @@ function PressingFinder({ candidates, onPick, onCantTell, loadingId, barcode, en
             <button
               key={c.id}
               type="button"
-              onClick={() => onPick(c, { runout: runoutResults.get(c.id)?.status })}
+              onClick={() => onPick(c, { runout: runoutResults.get(c.id)?.status, dupIds: dedup.dupIds.get(c.id) || [] })}
               disabled={loadingId === c.id}
               className="flex items-center gap-3 bg-bg border border-border rounded px-3 py-2 text-left cursor-pointer hover:border-accent disabled:opacity-60"
             >

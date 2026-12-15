@@ -100,6 +100,10 @@ function AddAlbumForm({
   // The other pressings that were on offer when one was picked, so the seller can go back to them
   // without searching again.
   const [savedChoices, setSavedChoices] = useState(null)
+  // Pressings the collector has ruled out ("Not a match"); they stay out of the list until restored.
+  const [rejectedIds, setRejectedIds] = useState(() => new Set())
+  // What the form held just before a pressing was picked, so "Not a match" can put it back.
+  const [prePick, setPrePick] = useState(null)
   const [saving, setSaving] = useState(false)
   const [submitError, setSubmitError] = useState('')
   const [albumHint, setAlbumHint] = useState(null)
@@ -131,6 +135,8 @@ function AddAlbumForm({
       setDiscogsResults([])
       setVersions([])
       setSavedChoices(null)
+      setRejectedIds(new Set())
+      setPrePick(null)
       setPickedTitle('')
       setPickedArtist('')
       setDiscogsError('')
@@ -211,6 +217,8 @@ function AddAlbumForm({
     setDiscogsResults([])
     setVersions([])
     setSavedChoices(null)
+    setRejectedIds(new Set())
+    setPrePick(null)
     setPickedTitle('')
     setPickedArtist('')
     setDiscogsError('')
@@ -475,6 +483,12 @@ function AddAlbumForm({
       return
     }
 
+    setPrePick({
+      id: String(result.id),
+      dupIds: (extra.dupIds || []).map(String),
+      title, artist, year, genre, label, pressingCountry, matrixNumber, catalogNumber, format, vinylColor, edition, pressingYear, barcode,
+      imagePreviewUrl, discogsImageUrl, tracklist, credits, discogsMeta
+    })
     setTitle(release.title || title)
     setArtist(release.artist || artist)
     setYear(release.year ? String(release.year) : year)
@@ -518,6 +532,37 @@ function AddAlbumForm({
     }
     setDiscogsResults([])
     setVersions([])
+  }
+
+  function rejectIds(ids) {
+    setRejectedIds((prev) => new Set([...prev, ...ids.map(String)]))
+  }
+
+  // "Not a match": the pressing that was just picked is ruled out for good, and the form goes back to
+  // exactly what it held before the pick (the details Discogs filled in are removed again).
+  function handleNotAMatch() {
+    if (!prePick) return
+    rejectIds([prePick.id, discogsMeta.discogsReleaseId, ...prePick.dupIds].filter(Boolean))
+    setTitle(prePick.title)
+    setArtist(prePick.artist)
+    setYear(prePick.year)
+    setGenre(prePick.genre)
+    setLabel(prePick.label)
+    setPressingCountry(prePick.pressingCountry)
+    setMatrixNumber(prePick.matrixNumber)
+    setCatalogNumber(prePick.catalogNumber)
+    setFormat(prePick.format)
+    setVinylColor(prePick.vinylColor)
+    setEdition(prePick.edition)
+    setPressingYear(prePick.pressingYear)
+    setBarcode(prePick.barcode)
+    setImagePreviewUrl(prePick.imagePreviewUrl)
+    setDiscogsImageUrl(prePick.discogsImageUrl)
+    setTracklist(prePick.tracklist)
+    setCredits(prePick.credits)
+    setDiscogsMeta(prePick.discogsMeta || {})
+    setPrePick(null)
+    if (savedChoices) handleBackToPressings()
   }
 
   // Brings the other pressings back. Everything already typed stays as it is.
@@ -812,21 +857,44 @@ function AddAlbumForm({
         />
       )}
 
-      {savedChoices && discogsResults.length === 0 && versions.length === 0 && (
+      {prePick && discogsMeta.discogsReleaseId && (
+        <div className="mb-3 flex flex-wrap items-center gap-3 font-sans">
+          <button
+            type="button"
+            onClick={handleNotAMatch}
+            className="text-sm text-text bg-surface border border-border-strong rounded px-3 py-2 cursor-pointer hover:border-accent"
+          >
+            ✕ Not a match — remove it
+          </button>
+          {savedChoices && discogsResults.length === 0 && versions.length === 0 && (
+            <button type="button" onClick={handleBackToPressings} className="text-[13px] text-text-muted bg-transparent border-0 p-0 underline cursor-pointer">
+              Browse the other pressings (keeps this one chosen)
+            </button>
+          )}
+        </div>
+      )}
+      {!prePick && savedChoices && discogsResults.length === 0 && versions.length === 0 && (
         <div className="mb-3">
           <button
             type="button"
             onClick={handleBackToPressings}
             className="font-sans text-sm text-accent bg-transparent border border-border rounded px-3 py-2 cursor-pointer hover:border-accent"
           >
-            ← Not this one? Back to the other pressings
+            ← Back to the other pressings
           </button>
         </div>
       )}
 
+      {rejectedIds.size > 0 && (versions.length > 0 || discogsResults.length > 0) && (
+        <p className="m-0 mb-2 font-sans text-[12px] text-text-muted">
+          {rejectedIds.size} pressing{rejectedIds.size === 1 ? '' : 's'} ruled out as not a match.{' '}
+          <button type="button" onClick={() => setRejectedIds(new Set())} className="text-accent bg-transparent border-0 p-0 underline cursor-pointer text-[12px]">Show them again</button>
+        </p>
+      )}
+
       {discogsResults.length > 0 && versions.length === 0 && (
         <div className="flex flex-col gap-1.5 mb-3 max-w-xl max-h-80 overflow-y-auto">
-          {discogsResults.map((result) => (
+          {discogsResults.filter((r) => !rejectedIds.has(String(r.id))).map((result) => (
             <button
               key={result.id}
               type="button"
@@ -854,10 +922,14 @@ function AddAlbumForm({
         </div>
       )}
 
-      {versions.length > 0 && (
+      {versions.length > 0 && versions.every((v) => rejectedIds.has(String(v.id))) && (
+        <p className="m-0 mb-3 font-sans text-sm text-text-muted">You have ruled out every pressing listed. Use Show them again above, or search Discogs with different details.</p>
+      )}
+      {versions.some((v) => !rejectedIds.has(String(v.id))) && (
         <PressingFinder
           key={albumHint?.masterId || 'finder'}
-          candidates={versions}
+          candidates={versions.filter((v) => !rejectedIds.has(String(v.id)))}
+          onReject={rejectIds}
           barcode={barcode}
           total={versionsTotal}
           entered={{ label, catno: catalogNumber, country: pressingCountry, year: pressingYear, edition, runout: deadwax || matrixNumber }}
