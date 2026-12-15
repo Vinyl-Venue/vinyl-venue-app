@@ -476,7 +476,7 @@ function AlbumDetailContent({ album, onClose, isOwnAlbum = false, onIdentify = n
     setListed(false)
   }
 
-  const fieldClass = "bg-bg border border-border text-text px-2.5 py-2 rounded font-sans text-sm"
+  const fieldClass = "min-w-0 bg-bg border border-border text-text px-2.5 py-2 rounded font-sans text-sm"
 
   return (
     <>
@@ -582,9 +582,9 @@ function AlbumDetailContent({ album, onClose, isOwnAlbum = false, onIdentify = n
                     placeholder="Price ($)"
                     value={price}
                     onChange={(event) => setPrice(event.target.value)}
-                    className={fieldClass}
+                    className={`${fieldClass} flex-1 basis-0`}
                   />
-                  <select value={listingType} onChange={(event) => setListingType(event.target.value)} className={fieldClass}>
+                  <select value={listingType} onChange={(event) => setListingType(event.target.value)} className={`${fieldClass} flex-1 basis-0`}>
                     <option value="fixed">Fixed price</option>
                     <option value="fixed_or_trade">Fixed price or trade</option>
                     <option value="trade">Open to trade only</option>

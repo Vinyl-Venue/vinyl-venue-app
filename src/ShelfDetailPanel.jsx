@@ -16,7 +16,7 @@ import AlbumDetailContent from './AlbumDetailContent'
 function ShelfDetailPanel({ album, onClose, isOwnAlbum, onEdit, onMoveToCrate, onDelete, onAddToMostWanted, addedToMostWanted }) {
   return (
     <div
-      className="hidden lg:block bg-surface border border-border sticky top-4 overflow-y-auto self-start"
+      className="hidden lg:block bg-surface border border-border sticky top-4 overflow-y-auto overflow-x-hidden self-start"
       style={{ maxHeight: 'calc(100vh - 32px)' }}
     >
       <div className="flex items-center justify-between h-14 px-5 border-b border-border font-mono text-[10px] tracking-wider uppercase text-text-muted">
