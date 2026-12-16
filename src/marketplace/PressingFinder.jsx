@@ -500,7 +500,7 @@ function PressingFinder({ candidates, onPick, onCantTell, onReject = null, loadi
                   <button
                     type="button"
                     disabled={loadingId === c.id}
-                    onClick={() => onPick(c, { runout: runoutResults.get(c.id)?.status, dupIds: dedup.dupIds.get(c.id) || [] })}
+                    onClick={() => onPick(c, { runout: runoutResults.get(c.id)?.status, dupIds: dedup.dupIds.get(c.id) || [], rank: shown.findIndex((x) => x.id === c.id) + 1, listSize: shown.length, art: artOf(c)?.verdict || null })}
                     className="text-[13px] bg-accent text-bg border-0 rounded px-3 py-1.5 cursor-pointer disabled:opacity-60"
                   >
                     {loadingId === c.id ? 'Loading...' : 'This is mine'}
@@ -525,7 +525,7 @@ function PressingFinder({ candidates, onPick, onCantTell, onReject = null, loadi
             <button
               key={c.id}
               type="button"
-              onClick={() => onPick(c, { runout: runoutResults.get(c.id)?.status, dupIds: dedup.dupIds.get(c.id) || [] })}
+              onClick={() => onPick(c, { runout: runoutResults.get(c.id)?.status, dupIds: dedup.dupIds.get(c.id) || [], rank: shown.findIndex((x) => x.id === c.id) + 1, listSize: shown.length, art: artOf(c)?.verdict || null })}
               disabled={loadingId === c.id}
               className="flex items-center gap-3 bg-bg border border-border rounded px-3 py-2 text-left cursor-pointer hover:border-accent disabled:opacity-60"
             >

@@ -5,6 +5,7 @@ import { scanBarcodeFromFile } from './barcodeScan'
 import PressingFinder from './marketplace/PressingFinder'
 import PressingCompare from './marketplace/PressingCompare'
 import { searchEtchings, describeSearch } from './marketplace/searchEtchings'
+import { logIdentification, newIdentificationSession, summarizeRead } from './identificationLog'
 import { clearLabelPhotos } from './readRunout'
 import SelectedPressingPreview from './marketplace/SelectedPressingPreview'
 import SelectWithCustom from './SelectWithCustom'
@@ -146,6 +147,7 @@ function AddAlbumForm({
       setDiscogsError('')
       setScanNote('')
       setCompareOpen(false)
+      newIdentificationSession()
       clearLabelPhotos()
       lastAutoKey.current = ''
       lastFilterKey.current = ''
@@ -190,6 +192,7 @@ function AddAlbumForm({
   }, [editingAlbum])
 
   function resetForm() {
+    newIdentificationSession()
     setCompareOpen(false)
     clearLabelPhotos()
     setDupWarning(null)
@@ -310,6 +313,7 @@ function AddAlbumForm({
     const matched = new Set(results.map((r) => r.id))
     setVersions(all.map((v) => ({ ...v, barcodeMatch: tagBarcodeMatches && matched.has(v.id) })))
     setAlbumHint({ masterId: masterIds[0], name: results[0]?.title || '' })
+    logIdentification('search', { kind: 'album', masterId: String(masterIds[0]), total: all.length })
     lastFilterKey.current = filterKey()
     searchTypedPressings().then((extra) => { if (extra.length) setVersions((cur) => mergeVersions(cur, extra)) })
     return all.filter((v) => !matched.has(v.id)).length
@@ -339,6 +343,7 @@ function AddAlbumForm({
     }
     setVersions(all.map((v) => ({ ...v, barcodeMatch: false })))
     setAlbumHint({ masterId: item.masterId, name: `${item.artist} - ${item.title}` })
+    logIdentification('search', { kind: 'album', masterId: String(item.masterId), total: all.length })
     lastFilterKey.current = filterKey()
     searchTypedPressings().then((extra) => { if (extra.length) setVersions((cur) => mergeVersions(cur, extra)) })
     setScanNote(`${total && total > all.length ? `${all.length} of ${total}` : all.length} pressing${all.length === 1 ? '' : 's'} of this album loaded. Answer the questions below to pick yours.`)
@@ -419,6 +424,7 @@ function AddAlbumForm({
     setSavedChoices(null)
     const out = await searchEtchings(lines, discogsSearch, discogsFormat)
     setDiscogsSearching(false)
+    logIdentification('search', { kind: 'etchings', terms: out.terms, stages: out.stages, total: out.results.length, top: out.results.slice(0, 10).map((r) => String(r.id)), error: out.error || null })
     if (out.error) { setDiscogsError(out.error); return }
     if (out.terms.length === 0) {
       setDiscogsError('Those etchings are too short to search Discogs with. Add the title and artist, or a longer matrix number, and search again.')
@@ -489,6 +495,16 @@ function AddAlbumForm({
       return
     }
 
+    logIdentification('pick', {
+      releaseId: String(result.id),
+      via: extra.swap ? 'compare' : extra.flat ? 'list' : extra.rank != null ? 'finder' : 'other',
+      rank: extra.rank ?? null,
+      listSize: extra.listSize ?? null,
+      runout: extra.runout || null,
+      art: extra.art || null,
+      hits: result._hits ?? null,
+      terms: result._terms ?? null
+    })
     // Switching from one picked pressing to another (from the comparison) keeps the form as it was before the
     // FIRST pick as the baseline, so "Not a match" still returns to it and nothing from the old pick lingers.
     const base = extra.swap && prePick ? prePick : null
@@ -563,6 +579,7 @@ function AddAlbumForm({
   }
 
   function rejectIds(ids) {
+    logIdentification('reject', { ids: ids.map(String).slice(0, 10) })
     setRejectedIds((prev) => new Set([...prev, ...ids.map(String)]))
   }
 
@@ -684,6 +701,13 @@ function AddAlbumForm({
       return
     }
 
+    logIdentification('saved', {
+      releaseId: discogsMeta.discogsReleaseId ? String(discogsMeta.discogsReleaseId) : null,
+      status: discogsMeta.pressingStatus || null,
+      editing: !!editingAlbum,
+      label, catalogNumber, country: pressingCountry,
+      etchings: String(deadwax || matrixNumber || '').slice(0, 200)
+    })
     resetForm()
     if (!editingAlbum) {
       // Rapid add: confirm, clear, and put the cursor back in the title box for the next record.
@@ -804,7 +828,7 @@ function AddAlbumForm({
               onText={(t, lines, extras) => {
                 setDeadwax(t)
                 setMatrixNumber(t)
-                const { named } = applyLabelRead(extras?.label)
+                logIdentification(extras?.edited ? 'etchings_edited' : 'read', summarizeRead(lines, extras)); const { named } = applyLabelRead(extras?.label)
                 // With an artist and title from the label, the normal search runs on them and the runout only ranks results.
                 if (!named && lines[0]) searchByEtchings(lines, lines.length)
               }}
@@ -982,11 +1006,11 @@ function AddAlbumForm({
 
       {discogsResults.length > 0 && versions.length === 0 && (
         <div className="flex flex-col gap-1.5 mb-3 max-w-xl max-h-80 overflow-y-auto">
-          {discogsResults.filter((r) => !rejectedIds.has(String(r.id))).map((result) => (
+          {discogsResults.filter((r) => !rejectedIds.has(String(r.id))).map((result, idx, arr) => (
             <button
               key={result.id}
               type="button"
-              onClick={() => handleSelectRelease(result)}
+              onClick={() => handleSelectRelease(result, { flat: true, rank: idx + 1, listSize: arr.length })}
               disabled={discogsLoadingId === result.id}
               className="flex items-center gap-3 bg-surface border border-border rounded px-3 py-2 text-left cursor-pointer hover:border-accent disabled:opacity-60"
             >
@@ -1111,7 +1135,7 @@ function AddAlbumForm({
           onText={(t, lines, extras) => {
             setDeadwax(t)
             setMatrixNumber(t)
-            const { named } = applyLabelRead(extras?.label)
+            logIdentification(extras?.edited ? 'etchings_edited' : 'read', summarizeRead(lines, extras)); const { named } = applyLabelRead(extras?.label)
             // With no title or artist yet, the etching alone can find the pressing on Discogs.
             if (!named && !title.trim() && !artist.trim() && lines[0]) searchByEtchings(lines, lines.length)
           }}

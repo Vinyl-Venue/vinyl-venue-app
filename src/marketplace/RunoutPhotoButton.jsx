@@ -141,7 +141,7 @@ function RunoutPhotoButton({ onText, onEdit = null, className = '' }) {
   const addItem = () => setItems((prev) => [...prev, { key: ++itemCounter, text: '', kind: 'other', confidence: 'high', photos: [], edited: true }])
   function useThese() {
     const lines = linesOf(items)
-    onText(lines.map((l) => l.text).join(' / '), lines, { etchings: items, label: found?.label || null })
+    onText(lines.map((l) => l.text).join(' / '), lines, { etchings: items, label: found?.label || null, edited: true })
   }
   const searchLine = linesOf(items)[0]?.text || ''
 
