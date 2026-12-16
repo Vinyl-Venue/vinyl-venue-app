@@ -170,7 +170,7 @@ const nz = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '')
 // Catalogue numbers are typed many ways ("MFSL-017", "MFSL 1-017"). Exact after
 // stripping punctuation counts as a match. Same letters with digits that line up at the
 // end (017 vs 1-017) counts as similar.
-function catnoMatch(entered, candidate) {
+export function catnoMatch(entered, candidate) {
   const e = nz(entered)
   if (!e || !candidate) return null
   const parts = String(candidate).split(/[,/]/).map(nz).filter(Boolean)
@@ -191,7 +191,7 @@ const COUNTRY_ALIASES = {
   gb: 'uk', unitedkingdom: 'uk', greatbritain: 'uk', britain: 'uk', england: 'uk',
   jp: 'japan', de: 'germany', fr: 'france', it: 'italy', nl: 'netherlands', ca: 'canada', au: 'australia'
 }
-const countryKey = (s) => { const k = nz(s); return COUNTRY_ALIASES[k] || k }
+export const countryKey = (s) => { const k = nz(s); return COUNTRY_ALIASES[k] || k }
 
 const LABEL_ALIASES = [[/mfsl|mofi/g, 'mobilefidelitysoundlab']]
 const labelNorm = (s) => LABEL_ALIASES.reduce((t, [re, to]) => t.replace(re, to), nz(s))

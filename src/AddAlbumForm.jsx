@@ -114,6 +114,7 @@ function AddAlbumForm({
   const [albumHint, setAlbumHint] = useState(null)
   const [scanning, setScanning] = useState(false)
   const [scanNote, setScanNote] = useState('')
+  const [searchDetail, setSearchDetail] = useState('')
   // Values chosen from the type-ahead list. While the field still holds that exact
   // text, the other field is limited to what belongs to it.
   const [pickedTitle, setPickedTitle] = useState('')
@@ -193,6 +194,7 @@ function AddAlbumForm({
 
   function resetForm() {
     newIdentificationSession()
+    setSearchDetail('')
     setCompareOpen(false)
     clearLabelPhotos()
     setDupWarning(null)
@@ -415,27 +417,41 @@ function AddAlbumForm({
   // Search Discogs by the text etched into the runout. Exact phrase first, then a looser match.
   // Searches Discogs with several etchings (each on its own, then combined), so a second and third etching narrow
   // the list instead of being ignored. `lines` are strings or {text} objects; Discogs matches one phrase per search.
-  async function searchByEtchings(lines, readCount = 0) {
+  // What the centre label says, falling back to what is already in the form: the catalogue number, label and country
+  // are facts printed on the record, so they are used to rank the pressings the etchings find.
+  function labelContext(lbl) {
+    return {
+      catno: (lbl && lbl.catalogNumber) || catalogNumber,
+      label: (lbl && lbl.labelName) || label,
+      country: (lbl && lbl.country) || pressingCountry,
+      artist: (lbl && lbl.artist) || artist
+    }
+  }
+
+  async function searchByEtchings(lines, readCount = 0, ctx = null) {
     setScanNote('')
+    setSearchDetail('')
     setDiscogsSearching(true)
     setDiscogsError('')
     setDiscogsResults([])
     setVersions([])
     setSavedChoices(null)
-    const out = await searchEtchings(lines, discogsSearch, discogsFormat)
+    const out = await searchEtchings(lines, discogsSearch, discogsFormat, ctx || labelContext(null))
     setDiscogsSearching(false)
-    logIdentification('search', { kind: 'etchings', terms: out.terms, stages: out.stages, total: out.results.length, top: out.results.slice(0, 10).map((r) => String(r.id)), error: out.error || null })
+    logIdentification('search', { kind: 'etchings', terms: out.terms, stages: out.stages, catno: out.cat ? out.cat.text : null, summary: out.summary, total: out.results.length, top: out.results.slice(0, 10).map((r) => String(r.id)), error: out.error || null })
     if (out.error) { setDiscogsError(out.error); return }
-    if (out.terms.length === 0) {
+    if (out.terms.length === 0 && !out.cat) {
       setDiscogsError('Those etchings are too short to search Discogs with. Add the title and artist, or a longer matrix number, and search again.')
       return
     }
     if (out.results.length === 0) {
-      setDiscogsError(`Nothing on Discogs lists ${out.terms.map((t) => `"${t.text}"`).join(' or ')}. Check the spelling of each etching, or add the title and artist and search again.`)
+      setDiscogsError(`Nothing on Discogs lists ${[...out.terms.map((t) => `"${t.text}"`), ...(out.cat ? [`catalogue number "${out.cat.text}"`] : [])].join(' or ')}. Check the spelling of each etching, or add the title and artist and search again.`)
       return
     }
     setDiscogsResults(out.results)
-    setScanNote(describeSearch(out, readCount))
+    const said = describeSearch(out, readCount)
+    setScanNote(said.short)
+    setSearchDetail(said.detail)
   }
 
   async function handleDiscogsSearch() {
@@ -447,8 +463,9 @@ function AddAlbumForm({
     }
     // Runout / matrix text alone is enough too: Discogs indexes it, so it can identify the pressing.
     const runoutText = (deadwax || matrixNumber || '').split(/\r?\n/)[0].trim()
-    if (title.trim() === '' && artist.trim() === '' && runoutText !== '') {
-      await searchByEtchings(runoutText.split(/\s+\/\s+/))
+    if (title.trim() === '' && runoutText !== '') {
+      const parts = runoutText.split(/\s+\/\s+/)
+      await searchByEtchings(parts, parts.length)
       return
     }
     if (title.trim() === '' && artist.trim() === '') {
@@ -817,26 +834,28 @@ function AddAlbumForm({
 
   return (
     <form ref={formRef} className="mb-6" onSubmit={handleSubmit}>
-      {showStart && (
-        <div className="border border-border rounded p-4 mb-3 bg-surface font-sans">
-          <p className="m-0 mb-1 text-sm font-semibold text-text">Start with a photo</p>
-          <p className="m-0 mb-3 text-xs text-text-muted">The barcode on the sleeve, or the etching in the blank groove area, usually finds the exact pressing for you.</p>
-          <div className="flex flex-wrap items-center gap-3">
-            {barcodeControl}
-            <RunoutPhotoButton
-              onEdit={(t) => { setDeadwax(t); setMatrixNumber(t) }}
-              onText={(t, lines, extras) => {
-                setDeadwax(t)
-                setMatrixNumber(t)
-                logIdentification(extras?.edited ? 'etchings_edited' : 'read', summarizeRead(lines, extras)); const { named } = applyLabelRead(extras?.label)
-                // With an artist and title from the label, the normal search runs on them and the runout only ranks results.
-                if (!named && lines[0]) searchByEtchings(lines, lines.length)
-              }}
-            />
-          </div>
-          <p className="m-0 mt-3 text-xs text-text-faint">Or type a title and artist below.</p>
+      {/* One photo reader for the whole form, always mounted in the same place, so what it read (each etching, its
+          percentage, the editable fields) stays on screen after the search results appear. */}
+      <div className={showStart ? 'border border-border rounded p-4 mb-3 bg-surface font-sans' : 'mb-2 font-sans'}>
+        {showStart && <p className="m-0 mb-1 text-sm font-semibold text-text">Start with a photo</p>}
+        {showStart && <p className="m-0 mb-3 text-xs text-text-muted">The barcode on the sleeve, or the etching in the blank groove area, usually finds the exact pressing for you.</p>}
+        <div className="flex flex-wrap items-center gap-3">
+          {showStart && barcodeControl}
+          <RunoutPhotoButton
+            onEdit={(t) => { setDeadwax(t); setMatrixNumber(t) }}
+            onText={(t, lines, extras) => {
+              setDeadwax(t)
+              setMatrixNumber(t)
+              logIdentification(extras?.edited ? 'etchings_edited' : 'read', summarizeRead(lines, extras))
+              const { named } = applyLabelRead(extras?.label)
+              // With an artist and title from the label, the normal search runs on them and the runout only ranks results.
+              // Otherwise the etchings (and the label's catalogue number) find the pressing.
+              if (!named && !title.trim() && lines[0]) searchByEtchings(lines, lines.length, labelContext(extras?.label))
+            }}
+          />
         </div>
-      )}
+        {showStart && <p className="m-0 mt-3 text-xs text-text-faint">Or type a title and artist below.</p>}
+      </div>
       <div className="flex gap-2.5 items-center mb-2.5 flex-wrap">
         <SmartField
           field="title"
@@ -904,7 +923,15 @@ function AddAlbumForm({
       )}
 
       {scanNote && (
-        <p className="font-sans text-xs text-text-muted mb-2">{scanNote}</p>
+        <div className="font-sans text-xs text-text-muted mb-2">
+          <span>{scanNote}</span>
+          {searchDetail && discogsResults.length > 0 && (
+            <details className="mt-1">
+              <summary className="cursor-pointer text-accent">How this was searched</summary>
+              <p className="m-0 mt-1 max-w-xl">{searchDetail}</p>
+            </details>
+          )}
+        </div>
       )}
 
       {discogsError && (
@@ -1024,7 +1051,12 @@ function AddAlbumForm({
                 <span className="text-text-muted text-xs block">
                   {[result.year, result.format, result.country].filter(Boolean).join(' · ')}
                 </span>
-                {result._terms > 1 && (
+                {result._why && result._why.length > 0 ? (
+                  <span className={`block mt-0.5 text-[11px] ${result._catMatch ? 'text-[#4f7a56]' : 'text-text-faint'}`}>
+                    Matches your {result._why.join(', ')}
+                  </span>
+                ) : null}
+                {!(result._why && result._why.length > 0) && result._terms > 1 && (
                   <span className={`block mt-0.5 text-[11px] ${result._hits === result._terms ? 'text-[#4f7a56]' : 'text-text-faint'}`}>
                     Lists {result._hits} of your {result._terms} etchings
                   </span>
@@ -1128,17 +1160,6 @@ function AddAlbumForm({
           value={deadwax || matrixNumber}
           onChange={(event) => { setDeadwax(event.target.value); setMatrixNumber(event.target.value) }}
           className={`${inputClass} w-72`}
-        />
-        <RunoutPhotoButton
-              onEdit={(t) => { setDeadwax(t); setMatrixNumber(t) }}
-          className="basis-full"
-          onText={(t, lines, extras) => {
-            setDeadwax(t)
-            setMatrixNumber(t)
-            logIdentification(extras?.edited ? 'etchings_edited' : 'read', summarizeRead(lines, extras)); const { named } = applyLabelRead(extras?.label)
-            // With no title or artist yet, the etching alone can find the pressing on Discogs.
-            if (!named && !title.trim() && !artist.trim() && lines[0]) searchByEtchings(lines, lines.length)
-          }}
         />
       </div>
       <div className="flex gap-2.5 items-center mb-2.5 flex-wrap">
