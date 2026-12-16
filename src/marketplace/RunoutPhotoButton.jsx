@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { readRunoutFromPhoto, combineRunoutResults } from '../readRunout'
+import { readRunoutPhotos } from '../readRunout'
 
 // "Read from photos" for the runout box. The etching is spread around the whole ring of dead wax, so
 // add a close photo of each stretch (and, if you like, drag a box around just the etched text in a
-// photo). Each photo is read on its own and the results are merged into one list of lines, which is
-// handed to onText so the collector can check and fix it. Nothing is saved from here.
+// photo). All photos are read together, so a mark cut off in one can be completed from another. The
+// etchings found are handed to onText(text, lines, extras) so the collector can check and fix them;
+// extras = { etchings, label } also carries what was printed on the centre label. Nothing is saved here.
 let shotCounter = 0
-const boxKey = (box) => (box ? [box.x, box.y, box.w, box.h].map((n) => n.toFixed(3)).join(',') : 'whole')
+const confLabel = { high: '', medium: ' (probably)', low: ' (hard to read)' }
 
 function RunoutPhotoButton({ onText, className = '' }) {
   const [shots, setShots] = useState([])
@@ -14,6 +15,7 @@ function RunoutPhotoButton({ onText, className = '' }) {
   const [busy, setBusy] = useState('')
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
+  const [found, setFound] = useState(null)
   const wrapRef = useRef(null)
   const dragStart = useRef(null)
   const urlsRef = useRef([])
@@ -29,7 +31,7 @@ function RunoutPhotoButton({ onText, className = '' }) {
     const added = files.map((file) => {
       const url = URL.createObjectURL(file)
       urlsRef.current.push(url)
-      return { id: ++shotCounter, file, url, box: null, result: null, resultKey: null }
+      return { id: ++shotCounter, file, url, box: null }
     })
     setShots((prev) => [...prev, ...added])
     setActiveId(added[0].id)
@@ -82,26 +84,18 @@ function RunoutPhotoButton({ onText, className = '' }) {
     if (shots.length === 0) return
     setNote('')
     setError('')
-    // Only photos that are new, or whose box changed, are read again; the rest keep their earlier result.
-    const todo = shots.filter((s) => s.resultKey !== boxKey(s.box))
-    const fresh = new Map()
-    for (let i = 0; i < todo.length; i++) {
-      setBusy(`Reading photo ${i + 1} of ${todo.length}…`)
-      const s = todo[i]
-      fresh.set(s.id, { result: await readRunoutFromPhoto(s.file, s.box), resultKey: boxKey(s.box) })
-    }
+    setFound(null)
+    setBusy('Preparing…')
+    const r = await readRunoutPhotos(shots, (m) => setBusy(m))
     setBusy('')
-    const updated = shots.map((s) => (fresh.has(s.id) ? { ...s, ...fresh.get(s.id) } : s))
-    setShots((prev) => prev.map((s) => (fresh.has(s.id) ? { ...s, ...fresh.get(s.id) } : s)))
-    const combined = combineRunoutResults(updated.map((s) => s.result).filter(Boolean))
-    if (combined.error) { setError(combined.error); return }
-    if (combined.lines.length === 0) {
-      setError(combined.note || "Couldn't read any etching. Tilt the record so the light rakes across the dead wax, take a close photo of each stretch, and drag a box around the etching.")
+    if (r.error) { setError(r.error); return }
+    if (r.lines.length === 0 && !r.label) {
+      setError(r.note || "Couldn't read anything. Tilt the record so the light rakes across the dead wax, take a close photo of each stretch, and drag a box around the etching.")
       return
     }
-    const text = combined.lines.map((l) => l.text).join(' / ')
-    setNote(`Read: ${text}.${combined.note ? ` ${combined.note}` : ''} Check each character against your record and fix anything wrong; ? marks a character that couldn't be read.`)
-    onText(text, combined.lines)
+    setFound({ etchings: r.etchings, label: r.label })
+    setNote(r.note || '')
+    if (r.lines.length > 0 || r.label) onText(r.lines.map((l) => l.text).join(' / '), r.lines, { etchings: r.etchings, label: r.label })
   }
 
   const fileInput = (label, cls) => (
@@ -158,20 +152,42 @@ function RunoutPhotoButton({ onText, className = '' }) {
                 >
                   &times;
                 </button>
-                {s.result && s.resultKey === boxKey(s.box) && (
-                  <span className="block text-center text-[10px] text-text-muted mt-0.5">{s.result.error ? 'failed' : `${s.result.lines.length} line${s.result.lines.length === 1 ? '' : 's'}`}</span>
-                )}
               </div>
             ))}
             {fileInput('+ Add another photo', 'inline-flex items-center justify-center h-14 px-3 rounded border border-dashed border-border-strong text-[12px] text-text-muted cursor-pointer hover:border-accent hover:text-accent')}
           </div>
           <div className="flex items-center gap-3 mt-3">
             <button type="button" onClick={read} disabled={!!busy} className="bg-accent text-bg border-0 rounded px-3 py-1.5 text-[13px] cursor-pointer disabled:opacity-60">
-              {busy || (shots.length === 1 ? 'Read this photo' : `Read all ${shots.length} photos`)}
+              {busy || (shots.length === 1 ? 'Read this photo' : `Read all ${shots.length} photos together`)}
             </button>
             {active?.box && !busy && <button type="button" onClick={() => setBox(null)} className="bg-transparent border-0 p-0 text-[12px] text-text-muted underline cursor-pointer">Clear box</button>}
             <button type="button" onClick={closeAll} disabled={!!busy} className="bg-transparent border-0 p-0 text-[12px] text-text-muted underline cursor-pointer ml-auto">Close</button>
           </div>
+        </div>
+      )}
+      {found && (
+        <div className="mt-2 font-sans text-[12px] text-text-muted border border-border rounded p-2.5 bg-surface">
+          <p className="m-0 mb-1 font-semibold text-text">Etched in the vinyl</p>
+          {found.etchings.length === 0 ? (
+            <p className="m-0 mb-2">Nothing readable found.</p>
+          ) : (
+            <ul className="m-0 mb-2 pl-4">
+              {found.etchings.map((e, i) => (
+                <li key={i}><span className="font-mono text-text">{e.text}</span>{confLabel[e.confidence] || ''}{e.kind === 'handwritten' ? ' · hand-scratched' : ''}</li>
+              ))}
+            </ul>
+          )}
+          {found.label && (found.label.labelName || found.label.catalogNumber || found.label.artist || found.label.design || found.label.printedMatrix) && (
+            <>
+              <p className="m-0 mb-1 font-semibold text-text">On the label</p>
+              <p className="m-0">
+                {[found.label.artist, found.label.title, found.label.labelName, found.label.catalogNumber, found.label.country, found.label.stereoMono, found.label.year && `\u00a9/\u2117 ${found.label.year}`, found.label.printedMatrix && `printed matrix ${found.label.printedMatrix}`].filter(Boolean).join(' \u00b7 ')}
+              </p>
+              {found.label.tracks?.length > 0 && <p className="m-0 mt-1">Tracks: {found.label.tracks.map((t) => t.title).join(', ')}</p>}
+              {found.label.design && <p className="m-0 mt-1">Design: {found.label.design}</p>}
+            </>
+          )}
+          <p className="m-0 mt-2">Check each character against your record and fix anything wrong; ? marks a character that couldn&rsquo;t be read.</p>
         </div>
       )}
       {note && <p className="m-0 mt-1 font-sans text-[12px] text-text-muted">{note}</p>}

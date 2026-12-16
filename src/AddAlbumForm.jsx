@@ -723,6 +723,21 @@ function AddAlbumForm({
   const albumCountries = [...new Set(versions.map((v) => v.country).filter(Boolean))]
 
   // An empty "add" form opens with photo-first entry points instead of a wall of empty boxes.
+  // Fills only boxes that are still empty from what the photo reader found on the centre label, so what the
+  // person typed is never overwritten. The pressing finder then ranks pressings by these details.
+  // The printed year is a copyright year, so it is not used as the pressing year.
+  function applyLabelRead(lbl) {
+    if (!lbl) return { named: false, filled: [] }
+    const filled = []
+    if (lbl.artist && !artist.trim()) { setArtist(lbl.artist); filled.push(lbl.artist) }
+    if (lbl.title && !title.trim()) { setTitle(lbl.title); filled.push(lbl.title) }
+    if (lbl.labelName && !label.trim()) { setLabel(lbl.labelName); filled.push(`label ${lbl.labelName}`) }
+    if (lbl.catalogNumber && !catalogNumber.trim()) { setCatalogNumber(lbl.catalogNumber); filled.push(`cat. no. ${lbl.catalogNumber}`) }
+    if (lbl.country && !pressingCountry.trim()) { setPressingCountry(lbl.country); filled.push(lbl.country) }
+    if (filled.length > 0) setScanNote(`Filled in from the label photo: ${filled.join(', ')}. Check them against your record.`)
+    return { named: !!((lbl.artist || artist.trim()) && (lbl.title || title.trim())), filled }
+  }
+
   const showStart = !editingAlbum && !title.trim() && !artist.trim() && !barcode.trim() && versions.length === 0 && discogsResults.length === 0 && !discogsMeta.discogsReleaseId && !justAdded
   const canSearch = !!(title.trim() || artist.trim() || barcode.trim())
   const photoBtn = 'bg-transparent border border-border text-text px-3 py-2 rounded font-sans text-sm cursor-pointer hover:border-accent hover:text-accent'
@@ -757,10 +772,12 @@ function AddAlbumForm({
           <div className="flex flex-wrap items-center gap-3">
             {barcodeControl}
             <RunoutPhotoButton
-              onText={(t, lines) => {
+              onText={(t, lines, extras) => {
                 setDeadwax(t)
                 setMatrixNumber(t)
-                if (lines[0]) searchByRunout(lines[0].text)
+                const { named } = applyLabelRead(extras?.label)
+                // With an artist and title from the label, the normal search runs on them and the runout only ranks results.
+                if (!named && lines[0]) searchByRunout(lines[0].text)
               }}
             />
           </div>
@@ -1014,11 +1031,12 @@ function AddAlbumForm({
         />
         <RunoutPhotoButton
           className="basis-full"
-          onText={(t, lines) => {
+          onText={(t, lines, extras) => {
             setDeadwax(t)
             setMatrixNumber(t)
+            const { named } = applyLabelRead(extras?.label)
             // With no title or artist yet, the etching alone can find the pressing on Discogs.
-            if (!title.trim() && !artist.trim() && lines[0]) searchByRunout(lines[0].text)
+            if (!named && !title.trim() && !artist.trim() && lines[0]) searchByRunout(lines[0].text)
           }}
         />
       </div>

@@ -71,19 +71,19 @@ function enhance(canvas) {
 }
 
 // crop: optional { x, y, w, h } as fractions (0 to 1) of the photo. A tight crop keeps far more detail.
-async function prepare(file, crop, doEnhance) {
+async function prepare(file, crop, doEnhance, maxSide = RUNOUT_MAX_SIDE, quality = 0.92) {
   const img = await loadImage(file)
   const sw = crop ? Math.max(1, Math.round(crop.w * img.naturalWidth)) : img.naturalWidth
   const sh = crop ? Math.max(1, Math.round(crop.h * img.naturalHeight)) : img.naturalHeight
   const sx = crop ? Math.round(crop.x * img.naturalWidth) : 0
   const sy = crop ? Math.round(crop.y * img.naturalHeight) : 0
-  const scale = Math.min(crop ? 2 : 1, RUNOUT_MAX_SIDE / Math.max(sw, sh))
+  const scale = Math.min(crop ? 2 : 1, maxSide / Math.max(sw, sh))
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(sw * scale))
   canvas.height = Math.max(1, Math.round(sh * scale))
   canvas.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height)
   if (doEnhance) enhance(canvas)
-  return canvas.toDataURL('image/jpeg', 0.92).split(',')[1]
+  return canvas.toDataURL('image/jpeg', quality).split(',')[1]
 }
 
 async function readOnce(base64) {
@@ -184,4 +184,42 @@ export function combineRunoutResults(results) {
   })
   if (lines.length > 0 && unsure(lines) >= 0.15) notes.push('Several characters could not be read. Add a closer photo of that stretch.')
   return { lines, note: notes.join(' ') || null, error: '' }
+}
+
+// ---------- All photos in ONE request (dead wax etchings and the printed centre label) ----------
+// Each photo goes as it was shot (colour, which the label needs) plus a contrast-enhanced copy (which
+// the etching needs). If the collector drew a box, the enhanced copy is just that area. The server reads
+// them together, so a mark cut off in one photo can be completed from another.
+// Returns { lines, etchings, label, note, error }. `lines` is ordered matrix numbers first.
+const KIND_RANK = { matrix: 0, stamped: 1, handwritten: 2, other: 3 }
+
+export async function readRunoutPhotos(shots, onProgress = null) {
+  const tight = shots.length > 5
+  const images = []
+  for (let i = 0; i < shots.length; i++) {
+    if (onProgress) onProgress(`Preparing photo ${i + 1} of ${shots.length}…`)
+    const s = shots[i]
+    try {
+      images.push({ base64: await prepare(s.file, null, false, tight ? 1400 : 1600, 0.8), mediaType: 'image/jpeg', caption: `Photo ${i + 1}, original colour` })
+      images.push({
+        base64: await prepare(s.file, s.box || null, true, tight ? 1600 : 1800, 0.85),
+        mediaType: 'image/jpeg',
+        caption: s.box ? `Photo ${i + 1}, close-up of the area the collector marked, contrast-enhanced` : `Photo ${i + 1}, contrast-enhanced copy`
+      })
+    } catch (e) {
+      return { lines: [], etchings: [], label: null, note: null, error: e.message }
+    }
+  }
+  if (onProgress) onProgress(`Reading ${shots.length} photo${shots.length === 1 ? '' : 's'}…`)
+  const { data, error } = await supabase.functions.invoke('read-runout', { body: { images } })
+  if (error) return { lines: [], etchings: [], label: null, note: null, error: 'Could not read the photos. Please try again.' }
+  if (data?.error) return { lines: [], etchings: [], label: null, note: null, error: data.error }
+  const etchings = (data.etchings || []).slice().sort((a, b) => (KIND_RANK[a.kind] ?? 3) - (KIND_RANK[b.kind] ?? 3) || b.text.length - a.text.length)
+  return {
+    lines: etchings.map((e) => ({ side: e.side || null, text: e.text })),
+    etchings,
+    label: data.label || null,
+    note: data.note || null,
+    error: ''
+  }
 }
