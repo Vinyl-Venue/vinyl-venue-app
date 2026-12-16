@@ -3,6 +3,8 @@ import AutocompleteInput from './AutocompleteInput'
 import SmartField from './SmartField'
 import { scanBarcodeFromFile } from './barcodeScan'
 import PressingFinder from './marketplace/PressingFinder'
+import PressingCompare from './marketplace/PressingCompare'
+import { searchEtchings, describeSearch } from './marketplace/searchEtchings'
 import { clearLabelPhotos } from './readRunout'
 import SelectedPressingPreview from './marketplace/SelectedPressingPreview'
 import SelectWithCustom from './SelectWithCustom'
@@ -101,6 +103,7 @@ function AddAlbumForm({
   // The other pressings that were on offer when one was picked, so the seller can go back to them
   // without searching again.
   const [savedChoices, setSavedChoices] = useState(null)
+  const [compareOpen, setCompareOpen] = useState(false)
   // Pressings the collector has ruled out ("Not a match"); they stay out of the list until restored.
   const [rejectedIds, setRejectedIds] = useState(() => new Set())
   // What the form held just before a pressing was picked, so "Not a match" can put it back.
@@ -142,6 +145,7 @@ function AddAlbumForm({
       setPickedArtist('')
       setDiscogsError('')
       setScanNote('')
+      setCompareOpen(false)
       clearLabelPhotos()
       lastAutoKey.current = ''
       lastFilterKey.current = ''
@@ -186,6 +190,7 @@ function AddAlbumForm({
   }, [editingAlbum])
 
   function resetForm() {
+    setCompareOpen(false)
     clearLabelPhotos()
     setDupWarning(null)
     setTitle('')
@@ -403,30 +408,28 @@ function AddAlbumForm({
   }
 
   // Search Discogs by the text etched into the runout. Exact phrase first, then a looser match.
-  async function searchByRunout(text) {
+  // Searches Discogs with several etchings (each on its own, then combined), so a second and third etching narrow
+  // the list instead of being ignored. `lines` are strings or {text} objects; Discogs matches one phrase per search.
+  async function searchByEtchings(lines, readCount = 0) {
     setScanNote('')
     setDiscogsSearching(true)
     setDiscogsError('')
     setDiscogsResults([])
     setVersions([])
     setSavedChoices(null)
-    let { results, error } = await discogsSearch('', '', { runout: text, format: discogsFormat })
-    let loose = false
-    if (!error && results.length === 0) {
-      loose = true
-      ;({ results, error } = await discogsSearch('', '', { q: text, format: discogsFormat }))
-    }
+    const out = await searchEtchings(lines, discogsSearch, discogsFormat)
     setDiscogsSearching(false)
-    if (error) { setDiscogsError(error); return }
-    if (results.length === 0) {
-      setDiscogsError(`Nothing on Discogs lists "${text}". Check the spelling, or add the title and artist and search again.`)
+    if (out.error) { setDiscogsError(out.error); return }
+    if (out.terms.length === 0) {
+      setDiscogsError('Those etchings are too short to search Discogs with. Add the title and artist, or a longer matrix number, and search again.')
       return
     }
-    setDiscogsResults(results)
-    setScanNote(
-      `${results.length} pressing${results.length === 1 ? '' : 's'} on Discogs ${loose ? 'loosely match' : 'list'} "${text}" in their runout or details. ` +
-      'Check the title, year and country against your record, then pick the one that matches. Adding the title and artist narrows it further.'
-    )
+    if (out.results.length === 0) {
+      setDiscogsError(`Nothing on Discogs lists ${out.terms.map((t) => `"${t.text}"`).join(' or ')}. Check the spelling of each etching, or add the title and artist and search again.`)
+      return
+    }
+    setDiscogsResults(out.results)
+    setScanNote(describeSearch(out, readCount))
   }
 
   async function handleDiscogsSearch() {
@@ -439,7 +442,7 @@ function AddAlbumForm({
     // Runout / matrix text alone is enough too: Discogs indexes it, so it can identify the pressing.
     const runoutText = (deadwax || matrixNumber || '').split(/\r?\n/)[0].trim()
     if (title.trim() === '' && artist.trim() === '' && runoutText !== '') {
-      await searchByRunout(runoutText)
+      await searchByEtchings(runoutText.split(/\s+\/\s+/))
       return
     }
     if (title.trim() === '' && artist.trim() === '') {
@@ -486,12 +489,17 @@ function AddAlbumForm({
       return
     }
 
-    setPrePick({
-      id: String(result.id),
-      dupIds: (extra.dupIds || []).map(String),
-      title, artist, year, genre, label, pressingCountry, matrixNumber, catalogNumber, format, vinylColor, edition, pressingYear, barcode,
-      imagePreviewUrl, discogsImageUrl, tracklist, credits, discogsMeta
-    })
+    // Switching from one picked pressing to another (from the comparison) keeps the form as it was before the
+    // FIRST pick as the baseline, so "Not a match" still returns to it and nothing from the old pick lingers.
+    const base = extra.swap && prePick ? prePick : null
+    setPrePick(base
+      ? { ...base, id: String(result.id), dupIds: (extra.dupIds || []).map(String) }
+      : {
+        id: String(result.id),
+        dupIds: (extra.dupIds || []).map(String),
+        title, artist, year, genre, label, pressingCountry, matrixNumber, catalogNumber, format, vinylColor, edition, pressingYear, barcode,
+        imagePreviewUrl, discogsImageUrl, tracklist, credits, discogsMeta
+      })
     setTitle(release.title || title)
     setArtist(release.artist || artist)
     setYear(release.year ? String(release.year) : year)
@@ -528,6 +536,23 @@ function AddAlbumForm({
     }
     if (release.credits && release.credits.length > 0) {
       setCredits(release.credits)
+    }
+    // After a swap, anything the new pressing does not list goes back to the baseline instead of keeping the old pick's value.
+    if (base) {
+      if (!release.title) setTitle(base.title)
+      if (!release.artist) setArtist(base.artist)
+      if (!release.year) setYear(base.year)
+      if (!release.label) setLabel(base.label)
+      if (!release.pressingCountry) setPressingCountry(base.pressingCountry)
+      if (!release.catalogNumber) setCatalogNumber(base.catalogNumber)
+      if (!release.format) setFormat(base.format)
+      if (!release.vinylColor) setVinylColor(base.vinylColor)
+      if (!release.edition) setEdition(base.edition)
+      if (!release.pressingYear) setPressingYear(base.pressingYear)
+      if (!release.barcode) setBarcode(base.barcode)
+      setMatrixNumber(release.matrixNumber && !base.matrixNumber.trim() && !deadwax.trim() ? release.matrixNumber : base.matrixNumber)
+      if (!(release.tracklist && release.tracklist.length > 0)) setTracklist(base.tracklist)
+      if (!(release.credits && release.credits.length > 0)) setCredits(base.credits)
     }
 
     if (discogsResults.length > 0 || versions.length > 0) {
@@ -775,12 +800,13 @@ function AddAlbumForm({
           <div className="flex flex-wrap items-center gap-3">
             {barcodeControl}
             <RunoutPhotoButton
+              onEdit={(t) => { setDeadwax(t); setMatrixNumber(t) }}
               onText={(t, lines, extras) => {
                 setDeadwax(t)
                 setMatrixNumber(t)
                 const { named } = applyLabelRead(extras?.label)
                 // With an artist and title from the label, the normal search runs on them and the runout only ranks results.
-                if (!named && lines[0]) searchByRunout(lines[0].text)
+                if (!named && lines[0]) searchByEtchings(lines, lines.length)
               }}
             />
           </div>
@@ -905,6 +931,48 @@ function AddAlbumForm({
         </div>
       )}
 
+      {(() => {
+        if (!discogsMeta.discogsReleaseId || !savedChoices || discogsResults.length > 0 || versions.length > 0) return null
+        const seen = new Set()
+        const pool = [...(savedChoices.results || []), ...(savedChoices.versions || [])].filter((c) => {
+          const id = String(c.id)
+          if (seen.has(id) || (rejectedIds.has(id) && id !== String(discogsMeta.discogsReleaseId))) return false
+          seen.add(id)
+          return true
+        })
+        if (pool.filter((c) => String(c.id) !== String(discogsMeta.discogsReleaseId)).length === 0) return null
+        const compareEntered = {
+          label: prePick ? prePick.label : label,
+          catno: prePick ? prePick.catalogNumber : catalogNumber,
+          country: prePick ? prePick.pressingCountry : pressingCountry,
+          year: prePick ? prePick.pressingYear : pressingYear,
+          edition: prePick ? prePick.edition : edition,
+          runout: deadwax || (prePick ? prePick.matrixNumber : matrixNumber)
+        }
+        return (
+          <div className="mb-3 font-sans">
+            <button
+              type="button"
+              onClick={() => setCompareOpen((o) => !o)}
+              className="text-sm text-text bg-surface border border-border-strong rounded px-3 py-2 cursor-pointer hover:border-accent"
+            >
+              {compareOpen ? 'Hide the comparison' : 'Compare with other pressings'}
+            </button>
+            {compareOpen && (
+              <PressingCompare
+                pool={pool}
+                selectedId={discogsMeta.discogsReleaseId}
+                selectedDetails={{ label, catno: catalogNumber, year: pressingYear, country: pressingCountry, format, title }}
+                entered={compareEntered}
+                loadingId={discogsLoadingId}
+                onPick={(c) => handleSelectRelease(c, { swap: true })}
+                onReject={rejectIds}
+              />
+            )}
+          </div>
+        )
+      })()}
+
       {rejectedIds.size > 0 && (versions.length > 0 || discogsResults.length > 0) && (
         <p className="m-0 mb-2 font-sans text-[12px] text-text-muted">
           {rejectedIds.size} pressing{rejectedIds.size === 1 ? '' : 's'} ruled out as not a match.{' '}
@@ -932,6 +1000,11 @@ function AddAlbumForm({
                 <span className="text-text-muted text-xs block">
                   {[result.year, result.format, result.country].filter(Boolean).join(' · ')}
                 </span>
+                {result._terms > 1 && (
+                  <span className={`block mt-0.5 text-[11px] ${result._hits === result._terms ? 'text-[#4f7a56]' : 'text-text-faint'}`}>
+                    Lists {result._hits} of your {result._terms} etchings
+                  </span>
+                )}
               </span>
               {discogsLoadingId === result.id && (
                 <span className="text-text-muted text-xs">Loading...</span>
@@ -1033,13 +1106,14 @@ function AddAlbumForm({
           className={`${inputClass} w-72`}
         />
         <RunoutPhotoButton
+              onEdit={(t) => { setDeadwax(t); setMatrixNumber(t) }}
           className="basis-full"
           onText={(t, lines, extras) => {
             setDeadwax(t)
             setMatrixNumber(t)
             const { named } = applyLabelRead(extras?.label)
             // With no title or artist yet, the etching alone can find the pressing on Discogs.
-            if (!named && !title.trim() && !artist.trim() && lines[0]) searchByRunout(lines[0].text)
+            if (!named && !title.trim() && !artist.trim() && lines[0]) searchByEtchings(lines, lines.length)
           }}
         />
       </div>

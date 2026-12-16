@@ -178,6 +178,7 @@ function PressingFinder({ candidates, onPick, onCantTell, onReject = null, loadi
   const [showAll, setShowAll] = useState(false)
   const [mb, setMb] = useState([])
   const [runoutText, setRunoutText] = useState(entered?.runout || '')
+  const [fitsOnly, setFitsOnly] = useState(false)
   const requested = useRef(new Set())
   const [artResults, setArtResults] = useState({})
   const [artState, setArtState] = useState({ error: '', mine: null })
@@ -274,9 +275,11 @@ function PressingFinder({ candidates, onPick, onCantTell, onReject = null, loadi
       if (useArt) s += (ART_SCORE[artResults[`${labelSet.version}:${c.id}`]?.verdict] ?? 0) * 40
       return s
     }
-    return [...remaining].sort((a, b) => score(b) - score(a))
+    const sorted = [...remaining].sort((a, b) => score(b) - score(a))
+    // Optional: hide pressings whose Discogs runout clearly does not match what was entered (unknowns stay).
+    return fitsOnly && useRunout ? sorted.filter((c) => runoutResults.get(c.id)?.status !== 'mismatch') : sorted
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [remaining, runoutOn, runoutResults, artReady, artResults, labelSet.version])
+  }, [remaining, runoutOn, runoutResults, artReady, artResults, labelSet.version, fitsOnly])
   const bestRunout = useMemo(() => {
     const strong = shown.filter((c) => runoutResults.get(c.id)?.status === 'match')
     return strong.length === 1 ? strong[0].id : null
@@ -438,8 +441,24 @@ function PressingFinder({ candidates, onPick, onCantTell, onReject = null, loadi
             autoComplete="off"
             className="w-full text-[13px] border border-border rounded px-2.5 py-1.5 bg-surface text-text"
           />
-          <RunoutPhotoButton className="mt-1.5" onText={(t) => setRunoutText(t)} />
+          <RunoutPhotoButton className="mt-1.5" onText={(t) => setRunoutText(t)} onEdit={(t) => setRunoutText(t)} />
           {runoutOn && runoutLoading && <p className="m-0 mt-1.5 text-[12px] text-text-faint">Checking Discogs&hellip;</p>}
+          {runoutOn && !runoutLoading && runoutResults.size > 0 && (() => {
+            const vals = [...runoutResults.values()]
+            const n = (st) => vals.filter((r) => r.status === st).length
+            const m = n('match'); const p = n('partial'); const x = n('mismatch'); const nd = n('no_data')
+            if (vals.every((r) => r.status === 'common_only')) return null
+            return (
+              <p className="m-0 mt-1.5 text-[12px] text-text-muted">
+                Of {remaining.length} pressings: {m} match your etchings, {p} match partly, {x} don&rsquo;t match{nd ? `, ${nd} have no runout listed on Discogs` : ''}.{' '}
+                {x > 0 && (
+                  <button type="button" onClick={() => setFitsOnly((v) => !v)} className="text-accent bg-transparent border-0 p-0 underline cursor-pointer text-[12px]">
+                    {fitsOnly ? `Show the ${x} that don\u2019t match` : `Hide the ${x} that don\u2019t match`}
+                  </button>
+                )}
+              </p>
+            )
+          })()}
           {runoutOn && !runoutLoading && bestRunout && <p className="m-0 mt-1.5 text-[12px] text-[#4f7a56]">One pressing matches your runout. It&rsquo;s listed first. Check the photos before choosing.</p>}
           {runoutOn && !runoutLoading && runoutResults.size > 0 && [...runoutResults.values()].every((r) => r.status === 'common_only') && (
             <p className="m-0 mt-1.5 text-[12px] text-text-muted">What you typed is the same on every pressing here. Add the short code next to it, such as A3, B3 or 1A, which is what separates them.</p>
