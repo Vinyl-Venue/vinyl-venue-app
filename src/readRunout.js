@@ -193,14 +193,24 @@ export function combineRunoutResults(results) {
 // Returns { lines, etchings, label, note, error }. `lines` is ordered matrix numbers first.
 const KIND_RANK = { matrix: 0, stamped: 1, handwritten: 2, other: 3 }
 
+// The last photos that were read are kept (small, colour) so the pressing finder can compare the printed
+// centre label with each candidate's Discogs photos without asking for the photos again.
+let labelPhotos = []
+let labelRead = null
+let labelVersion = 0
+export function getLabelPhotos() { return { photos: labelPhotos, mine: labelRead, version: labelVersion } }
+export function clearLabelPhotos() { if (labelPhotos.length) { labelPhotos = []; labelRead = null; labelVersion += 1 } }
+
 export async function readRunoutPhotos(shots, onProgress = null) {
   const tight = shots.length > 5
   const images = []
+  const smalls = []
   for (let i = 0; i < shots.length; i++) {
     if (onProgress) onProgress(`Preparing photo ${i + 1} of ${shots.length}…`)
     const s = shots[i]
     try {
       images.push({ base64: await prepare(s.file, null, false, tight ? 1400 : 1600, 0.8), mediaType: 'image/jpeg', caption: `Photo ${i + 1}, original colour` })
+      if (smalls.length < 6) smalls.push({ base64: await prepare(s.file, null, false, 1000, 0.72), mediaType: 'image/jpeg' })
       images.push({
         base64: await prepare(s.file, s.box || null, true, tight ? 1600 : 1800, 0.85),
         mediaType: 'image/jpeg',
@@ -214,6 +224,9 @@ export async function readRunoutPhotos(shots, onProgress = null) {
   const { data, error } = await supabase.functions.invoke('read-runout', { body: { images } })
   if (error) return { lines: [], etchings: [], label: null, note: null, error: 'Could not read the photos. Please try again.' }
   if (data?.error) return { lines: [], etchings: [], label: null, note: null, error: data.error }
+  labelPhotos = smalls
+  labelRead = data.label || null
+  labelVersion += 1
   const etchings = (data.etchings || []).slice().sort((a, b) => (KIND_RANK[a.kind] ?? 3) - (KIND_RANK[b.kind] ?? 3) || b.text.length - a.text.length)
   return {
     lines: etchings.map((e) => ({ side: e.side || null, text: e.text })),

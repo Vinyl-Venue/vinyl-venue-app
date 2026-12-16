@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { readRunoutPhotos } from '../readRunout'
+import { readRunoutPhotos, clearLabelPhotos } from '../readRunout'
 
 // "Read from photos" for the runout box. The etching is spread around the whole ring of dead wax, so
 // add a close photo of each stretch (and, if you like, drag a box around just the etched text in a
@@ -44,6 +44,7 @@ function RunoutPhotoButton({ onText, className = '' }) {
       const gone = prev.find((s) => s.id === id)
       if (gone) { URL.revokeObjectURL(gone.url); urlsRef.current = urlsRef.current.filter((u) => u !== gone.url) }
       const rest = prev.filter((s) => s.id !== id)
+      if (rest.length === 0) clearLabelPhotos()
       if (id === activeId) setActiveId(rest[0]?.id ?? null)
       return rest
     })
@@ -54,6 +55,8 @@ function RunoutPhotoButton({ onText, className = '' }) {
     urlsRef.current = []
     setShots([])
     setActiveId(null)
+    setFound(null)
+    clearLabelPhotos()
   }
 
   function setBox(box) {

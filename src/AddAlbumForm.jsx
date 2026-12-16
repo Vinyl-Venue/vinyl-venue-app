@@ -3,6 +3,7 @@ import AutocompleteInput from './AutocompleteInput'
 import SmartField from './SmartField'
 import { scanBarcodeFromFile } from './barcodeScan'
 import PressingFinder from './marketplace/PressingFinder'
+import { clearLabelPhotos } from './readRunout'
 import SelectedPressingPreview from './marketplace/SelectedPressingPreview'
 import SelectWithCustom from './SelectWithCustom'
 import SpecialTagsInput from './SpecialTagsInput'
@@ -141,6 +142,7 @@ function AddAlbumForm({
       setPickedArtist('')
       setDiscogsError('')
       setScanNote('')
+      clearLabelPhotos()
       lastAutoKey.current = ''
       lastFilterKey.current = ''
       setDetailsOpen(true)
@@ -184,6 +186,7 @@ function AddAlbumForm({
   }, [editingAlbum])
 
   function resetForm() {
+    clearLabelPhotos()
     setDupWarning(null)
     setTitle('')
     setArtist('')

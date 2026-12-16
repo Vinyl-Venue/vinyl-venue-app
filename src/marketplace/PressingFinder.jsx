@@ -3,9 +3,14 @@ import { discogsPreview, musicbrainzByBarcode } from '../utils'
 import { labelCandidates, bestQuestion, applyAnswer, lookAlikeCounts, crossCheck, matchEntered, mismatchesEntered, hasFactsEntered, outwardKey } from './narrowPressings'
 import { compareMarkings, commonRunoutPieces } from './pressingMarkings'
 import RunoutPhotoButton from './RunoutPhotoButton'
+import { getLabelPhotos } from '../readRunout'
+import { compareLabelArtwork } from './labelCompare'
 
 // Only fetch runout data for this many candidates at once (one request each).
 const RUNOUT_LIMIT = 12
+// Label artwork is compared for this many pressings at once (each one sends several Discogs photos).
+const ART_LIMIT = 6
+const ART_SCORE = { match: 2, likely: 1, unknown: 0, different: -1 }
 
 const PLACEHOLDER = 'https://placehold.co/80x80/E4E2DC/E4E2DC'
 
@@ -95,13 +100,36 @@ function RunoutBadge({ r }) {
   return null
 }
 
-function Badges({ c, popular, check, twins, runout }) {
+function ArtworkBadge({ art }) {
+  if (!art) return null
+  const why = [...(art.differences || []), ...(art.reasons || [])].join('\n')
+  if (art.verdict === 'match') return <span title={why} className="text-[10px] font-mono tracking-wider uppercase border border-[#4f7a56] text-[#4f7a56] px-1.5 py-px">Label artwork matches</span>
+  if (art.verdict === 'likely') return <span title={why} className="text-[10px] font-mono tracking-wider uppercase border border-[#4f7a56] text-[#4f7a56] px-1.5 py-px">Label looks similar</span>
+  if (art.verdict === 'different') return <span title={why} className="text-[10px] font-mono tracking-wider uppercase border border-[#b7791f] text-[#b7791f] px-1.5 py-px">Label differs</span>
+  return null
+}
+
+// One line of evidence under a pressing: the label colours seen on Discogs and what differs from the collector's label.
+function ArtworkNote({ art }) {
+  if (!art || (art.verdict === 'unknown' && !art.paper && !art.text)) return null
+  const colours = [art.paper && `label ${art.paper}`, art.text && `text ${art.text}`].filter(Boolean).join(', ')
+  const why = art.verdict === 'different' ? art.differences?.[0] : art.reasons?.[0]
+  if (!colours && !why) return null
+  return (
+    <span className="block mt-0.5 text-[11px] text-text-muted">
+      On Discogs: {colours || 'label photo'}{why ? `. ${why}` : ''}
+    </span>
+  )
+}
+
+function Badges({ c, popular, check, twins, runout, art }) {
   return (
     <span className="flex flex-wrap gap-1 mt-1">
       {c.entMatch?.fields.length > 0 && (
         <span title="Matches what you typed in the form" className="text-[10px] font-mono tracking-wider uppercase border border-accent text-accent px-1.5 py-px">Matches your entry: {c.entMatch.fields.join(', ')}</span>
       )}
       <RunoutBadge r={runout} />
+      <ArtworkBadge art={art} />
       {check?.found && check.agree.length >= 2 && check.differ.length === 0 && (
         <span title={`MusicBrainz agrees on: ${check.agree.join(', ')}`} className="text-[10px] font-mono tracking-wider uppercase border border-[#4f7a56] text-[#4f7a56] px-1.5 py-px">2nd source agrees</span>
       )}
@@ -151,6 +179,10 @@ function PressingFinder({ candidates, onPick, onCantTell, onReject = null, loadi
   const [mb, setMb] = useState([])
   const [runoutText, setRunoutText] = useState(entered?.runout || '')
   const requested = useRef(new Set())
+  const [artResults, setArtResults] = useState({})
+  const [artState, setArtState] = useState({ error: '', mine: null })
+  const [artRetry, setArtRetry] = useState(0)
+  const artFailed = useRef('')
 
   useEffect(() => {
     let cancelled = false
@@ -200,15 +232,51 @@ function PressingFinder({ candidates, onPick, onCantTell, onReject = null, loadi
     return m
   }, [runoutOn, runoutText, remaining, previews])
   const runoutLoading = runoutOn && remaining.some((c) => !previews[c.id])
+  // Label artwork: the collector's label photos (kept from the photo reader) are compared with each pressing's
+  // Discogs photos once the list is short enough. Results are cached per set of photos, so narrowing the list
+  // only sends the pressings that have not been compared yet.
+  const labelSet = getLabelPhotos()
+  const artKey = (c) => `${labelSet.version}:${c.id}`
+  const artReady = labelSet.photos.length > 0 && remaining.length > 1 && remaining.length <= ART_LIMIT && !dedupePending && remaining.every((c) => previews[c.id])
+  const artPending = artReady && remaining.some((c) => !artResults[artKey(c)])
+  const todoKey = artReady ? `${remaining.filter((c) => !artResults[artKey(c)]).map((c) => c.id).join(',')}:${labelSet.version}:${artRetry}` : ''
+  useEffect(() => {
+    if (!artReady) return undefined
+    const todo = remaining.filter((c) => !artResults[artKey(c)])
+    if (todo.length === 0 || artFailed.current === todoKey) return undefined
+    let cancelled = false
+    setArtState((s) => ({ ...s, error: '' }))
+    compareLabelArtwork(labelSet, todo.map((c) => ({ c, pv: previews[c.id], title: `${summary(c)} \u00b7 ${detail(c)}` }))).then((r) => {
+      if (cancelled) return
+      if (r.error) { artFailed.current = todoKey; setArtState((s) => ({ ...s, error: r.error })); return }
+      setArtResults((prev) => {
+        const next = { ...prev }
+        r.candidates.forEach((x) => { next[`${labelSet.version}:${x.id}`] = x })
+        return next
+      })
+      setArtState({ error: '', mine: r.mine })
+    })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [todoKey])
+  const artLoading = artPending && !artState.error
+  const artOf = (c) => (artReady ? artResults[artKey(c)] : null)
   const shown = useMemo(() => {
-    if (!runoutOn || runoutResults.size === 0) return remaining
+    const useRunout = runoutOn && runoutResults.size > 0
+    const useArt = artReady && remaining.some((c) => artResults[`${labelSet.version}:${c.id}`])
+    if (!useRunout && !useArt) return remaining
     const score = (c) => {
-      const r = runoutResults.get(c.id)
-      if (!r) return -1
-      return (r.status === 'match' ? 3 : r.status === 'partial' ? 2 : r.status === 'no_data' ? 1 : 0) * 100 + r.matched.length
+      let s = 0
+      if (useRunout) {
+        const r = runoutResults.get(c.id)
+        s += !r ? -1 : (r.status === 'match' ? 3 : r.status === 'partial' ? 2 : r.status === 'no_data' ? 1 : 0) * 100 + r.matched.length
+      }
+      if (useArt) s += (ART_SCORE[artResults[`${labelSet.version}:${c.id}`]?.verdict] ?? 0) * 40
+      return s
     }
     return [...remaining].sort((a, b) => score(b) - score(a))
-  }, [remaining, runoutOn, runoutResults])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [remaining, runoutOn, runoutResults, artReady, artResults, labelSet.version])
   const bestRunout = useMemo(() => {
     const strong = shown.filter((c) => runoutResults.get(c.id)?.status === 'match')
     return strong.length === 1 ? strong[0].id : null
@@ -328,6 +396,37 @@ function PressingFinder({ candidates, onPick, onCantTell, onReject = null, loadi
 
       {remaining.length > 1 && remaining.length <= RUNOUT_LIMIT && (
         <div className="mb-3 border border-border rounded p-2.5 bg-bg">
+          <p className="m-0 text-[13px] font-semibold text-text">Compare the label artwork and colours</p>
+          {labelSet.photos.length === 0 ? (
+            <p className="m-0 mt-1 text-[12px] text-text-muted">
+              Add a photo of the printed centre label with the runout photos below. Labels differ between pressings in paper colour (a white promo label versus a coloured one), text colour (black versus silver), logo and layout, and your photos are compared with each pressing&rsquo;s Discogs photos.
+            </p>
+          ) : remaining.length > ART_LIMIT ? (
+            <p className="m-0 mt-1 text-[12px] text-text-muted">Your label photos are ready. Once {ART_LIMIT} or fewer pressings are left, they&rsquo;re compared automatically with each one&rsquo;s Discogs photos.</p>
+          ) : (
+            <>
+              {(dedupePending || remaining.some((c) => !previews[c.id])) && <p className="m-0 mt-1 text-[12px] text-text-faint">Loading the Discogs photos&hellip;</p>}
+              {artLoading && <p className="m-0 mt-1 text-[12px] text-text-faint">Comparing your label photos with the Discogs photos&hellip;</p>}
+              {artState.error && (
+                <p className="m-0 mt-1 text-[12px] text-[#b7791f]">
+                  {artState.error}{' '}
+                  <button type="button" onClick={() => { artFailed.current = ''; setArtState((x) => ({ ...x, error: '' })); setArtRetry((n) => n + 1) }} className="text-accent bg-transparent border-0 p-0 underline cursor-pointer text-[12px]">Try again</button>
+                </p>
+              )}
+              {artReady && !artPending && artState.mine && (
+                <p className="m-0 mt-1 text-[12px] text-text-muted">
+                  Your label: {[artState.mine.paper && `paper ${artState.mine.paper}`, artState.mine.text && `text ${artState.mine.text}`, artState.mine.logo && `logo ${artState.mine.logo}`].filter(Boolean).join(' \u00b7 ') || 'not clear in your photos'}
+                  {artState.mine.lightingNote ? `. ${artState.mine.lightingNote}` : ''}
+                  {' '}Pressings with a matching label are listed first. Check the photos before choosing.
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {remaining.length > 1 && remaining.length <= RUNOUT_LIMIT && (
+        <div className="mb-3 border border-border rounded p-2.5 bg-bg">
           <label className="block text-[13px] font-semibold text-text" htmlFor="pf-runout">Read the runout (optional)</label>
           <p className="m-0 mb-1.5 text-[12px] text-text-muted">The text etched in the smooth ring between the last groove and the label, for example &ldquo;ST-A-694612 -1&rdquo;. Type the longer codes; short marks like &ldquo;A1&rdquo; are ignored. We compare it with each pressing&rsquo;s Discogs runout text.</p>
           <input
@@ -375,7 +474,8 @@ function PressingFinder({ candidates, onPick, onCantTell, onReject = null, loadi
                     <span className="block mt-1 font-mono text-[11px] text-text break-all">Runout on Discogs: {runoutLines(pv).join(' | ')}</span>
                   )}
                   {c.dupes > 0 && <span className="block mt-1 text-[11px] text-text-faint">Discogs lists {c.dupes + 1} entries for this exact pressing.</span>}
-                  <Badges c={c} popular={c.id === popularId} check={checks.get(c.id)} twins={twinCounts.get(c.id)} runout={runoutResults.get(c.id)} />
+                  <ArtworkNote art={artOf(c)} />
+                  <Badges c={c} popular={c.id === popularId} check={checks.get(c.id)} twins={twinCounts.get(c.id)} runout={runoutResults.get(c.id)} art={artOf(c)} />
                 </div>
                 <div className="mt-auto flex flex-col gap-1.5">
                   <button
@@ -416,7 +516,8 @@ function PressingFinder({ candidates, onPick, onCantTell, onReject = null, loadi
                 <span className="block text-[12px] text-text-muted">{detail(c)}</span>
                 <Traits c={c} />
                   <Extras pv={previews[c.id]} />
-                <Badges c={c} popular={c.id === popularId} check={checks.get(c.id)} twins={twinCounts.get(c.id)} runout={runoutResults.get(c.id)} />
+                <ArtworkNote art={artOf(c)} />
+                <Badges c={c} popular={c.id === popularId} check={checks.get(c.id)} twins={twinCounts.get(c.id)} runout={runoutResults.get(c.id)} art={artOf(c)} />
               </span>
             </button>
           ))}
