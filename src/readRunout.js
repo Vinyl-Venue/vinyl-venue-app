@@ -122,3 +122,66 @@ export async function readRunoutFromPhoto(file, crop = null) {
   }
   return { ...best, error: '' }
 }
+
+// ---------- Several photos of one runout ----------
+// Etching runs all the way round the dead wax, so one picture rarely shows every mark sharply.
+// Each photo is read on its own and the lines are merged: a line seen in two photos is kept once, a
+// half-read line (with ?) is replaced by a cleaner reading of the same line, and a short line is
+// absorbed into a longer one that contains it.
+
+const norm = (t) => t.toUpperCase().replace(/[\s\-_.,/\\]+/g, '')
+
+function sameWithUnknowns(a, b) {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i] && a[i] !== '?' && b[i] !== '?') return false
+  return true
+}
+const unknowns = (t) => (t.match(/\?/g) || []).length
+
+export function mergeRunoutLines(groups) {
+  const out = []
+  for (const line of groups.flat()) {
+    const n = norm(line.text)
+    if (n.length === 0) continue
+    let handled = false
+    for (let i = 0; i < out.length && !handled; i++) {
+      const on = norm(out[i].text)
+      if (n === on || sameWithUnknowns(n, on)) {
+        if (unknowns(line.text) < unknowns(out[i].text)) out[i] = { ...line, side: line.side || out[i].side }
+        else if (!out[i].side && line.side) out[i] = { ...out[i], side: line.side }
+        handled = true
+      } else if (n.length >= 6 && on.includes(n) && unknowns(n) === 0) {
+        handled = true // already inside a longer line
+      } else if (on.length >= 6 && n.includes(on) && unknowns(on) === 0) {
+        out[i] = { ...line, side: line.side || out[i].side } // the new reading is the fuller one
+        handled = true
+      }
+    }
+    if (!handled) out.push(line)
+  }
+  return out.slice(0, 20)
+}
+
+// shots: [{ file, box }]. Returns { lines, note, error }. Photos that fail or show nothing do not stop the others.
+export async function readRunoutFromPhotos(shots, onProgress = null) {
+  const results = []
+  for (let i = 0; i < shots.length; i++) {
+    if (onProgress) onProgress(i + 1, shots.length)
+    results.push(await readRunoutFromPhoto(shots[i].file, shots[i].box || null))
+  }
+  return combineRunoutResults(results)
+}
+
+// Merges results already read for each photo (so the page can keep and reuse them).
+export function combineRunoutResults(results) {
+  const ok = results.filter((r) => !r.error)
+  if (ok.length === 0) return { lines: [], note: null, error: results.find((r) => r.error)?.error || 'Could not read the photos. Please try again.' }
+  const lines = mergeRunoutLines(ok.map((r) => r.lines))
+  const notes = []
+  results.forEach((r, i) => {
+    if (r.error) notes.push(`Photo ${i + 1} could not be read.`)
+    else if (r.lines.length === 0) notes.push(`Photo ${i + 1}: ${r.note || 'no etching found'}.`)
+  })
+  if (lines.length > 0 && unsure(lines) >= 0.15) notes.push('Several characters could not be read. Add a closer photo of that stretch.')
+  return { lines, note: notes.join(' ') || null, error: '' }
+}
