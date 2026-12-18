@@ -30,7 +30,7 @@ function TradeOffersPage() {
 
     const { data: received, error: receivedError } = await supabase
       .from('trade_offers')
-      .select('*, listings(*), trade_offer_items(*, albums(*)), offerer:profiles!trade_offers_offerer_id_fkey(*)')
+      .select('*, listings(*), trade_offer_items(*, albums(*)), offerer:profiles!trade_offers_offerer_id_fkey(id, display_name, avatar_url)')
       .eq('seller_id', user.id)
       .order('created_at', { ascending: false })
 
@@ -42,7 +42,7 @@ function TradeOffersPage() {
 
     const { data: sent, error: sentError } = await supabase
       .from('trade_offers')
-      .select('*, listings(*), trade_offer_items(*, albums(*)), seller:profiles!trade_offers_seller_id_fkey(*)')
+      .select('*, listings(*), trade_offer_items(*, albums(*)), seller:profiles!trade_offers_seller_id_fkey(id, display_name, avatar_url)')
       .eq('offerer_id', user.id)
       .order('created_at', { ascending: false })
 

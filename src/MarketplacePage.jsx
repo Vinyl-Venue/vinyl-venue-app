@@ -20,6 +20,7 @@ import { useAuth } from './AuthContext'
 import { rowToListing, attachHighestBids, LISTING_TYPE_LABELS, timeAgo, displayNameFor, avatarPlaceholder, fuzzyMatchKey } from './utils'
 import { SkeletonGrid } from './Skeleton'
 import { fetchHiddenIds } from './useBlocks'
+import { PROFILE_COLS } from './profileCols'
 
 function MarketplacePage() {
   const { user } = useAuth()
@@ -223,7 +224,7 @@ function MarketplacePage() {
     const sellerIds = [...new Set(activeRows.map((row) => row.user_id))]
 
     const { data: profiles } = sellerIds.length > 0
-      ? await supabase.from('profiles').select('id, display_name, email').in('id', sellerIds)
+      ? await supabase.from('profiles').select('id, display_name').in('id', sellerIds)
       : { data: [] }
     const profileById = new Map((profiles || []).map((p) => [p.id, p]))
 
@@ -251,7 +252,7 @@ function MarketplacePage() {
         imageUrl: row.image_url,
         price: row.price,
         listingType: row.listing_type,
-        sellerName: sellerProfile?.display_name || sellerProfile?.email || 'Unknown seller',
+        sellerName: sellerProfile?.display_name || 'Unknown seller',
         sellerRating: avgRating
       }
     }))
@@ -318,7 +319,7 @@ function MarketplacePage() {
 
     const authorIds = [...new Set(topicRows.map((t) => t.user_id))]
     const { data: profiles } = authorIds.length > 0
-      ? await supabase.from('profiles').select('*').in('id', authorIds)
+      ? await supabase.from('profiles').select(PROFILE_COLS).in('id', authorIds)
       : { data: [] }
     const profileById = new Map((profiles || []).map((p) => [p.id, p]))
 

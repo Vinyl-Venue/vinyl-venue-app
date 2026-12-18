@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../supabaseClient'
+import { PROFILE_COLS } from '../profileCols'
 
 // State and handlers for the inline "Edit profile" form: display name, band
 // name, bio and avatar. `hydrate` fills the inputs from a loaded profile row.
@@ -59,7 +60,7 @@ export function useProfileEditor({ viewerId, profile, setProfile }) {
         avatar_url: avatarUrl
       })
       .eq('id', viewerId)
-      .select()
+      .select(PROFILE_COLS)
       .maybeSingle()
 
     if (error) {

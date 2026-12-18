@@ -5,6 +5,7 @@ import FollowButton from './FollowButton'
 import { supabase } from './supabaseClient'
 import { useAuth } from './AuthContext'
 import { displayNameFor, avatarPlaceholder } from './utils'
+import { PROFILE_COLS } from './profileCols'
 
 // Full Followers / Following list for a profile. The profile page only shows
 // the counts; clicking one lands here, on that list, with a toggle to the
@@ -21,13 +22,13 @@ function ProfileNetworkPage({ kind }) {
   useEffect(() => {
     let cancelled = false
     async function load() {
-      const { data: profileData } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle()
+      const { data: profileData } = await supabase.from('profiles').select(PROFILE_COLS).eq('id', userId).maybeSingle()
 
       async function peopleVia(selfColumn, otherColumn) {
         const { data: rows } = await supabase.from('follows').select(otherColumn).eq(selfColumn, userId)
         const ids = (rows || []).map((r) => r[otherColumn])
         if (ids.length === 0) return []
-        const { data } = await supabase.from('profiles').select('*').in('id', ids)
+        const { data } = await supabase.from('profiles').select(PROFILE_COLS).in('id', ids)
         return data || []
       }
 

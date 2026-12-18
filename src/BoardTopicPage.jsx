@@ -4,6 +4,7 @@ import Header from './Header'
 import { supabase } from './supabaseClient'
 import { useAuth } from './AuthContext'
 import { timeAgo, formatStamp, displayNameFor, avatarPlaceholder } from './utils'
+import { PROFILE_COLS } from './profileCols'
 
 function BoardTopicPage() {
   const { postId } = useParams()
@@ -45,7 +46,7 @@ function BoardTopicPage() {
   async function ensureProfileLoaded(userId) {
     setProfilesById((current) => {
       if (current[userId]) return current
-      supabase.from('profiles').select('*').eq('id', userId).maybeSingle().then(({ data }) => {
+      supabase.from('profiles').select(PROFILE_COLS).eq('id', userId).maybeSingle().then(({ data }) => {
         if (data) setProfilesById((c) => ({ ...c, [userId]: data }))
       })
       return current
@@ -75,7 +76,7 @@ function BoardTopicPage() {
       .order('created_at', { ascending: true })
 
     const allUserIds = [...new Set([topicData.user_id, ...(replyData || []).map((r) => r.user_id)])]
-    const { data: profiles } = await supabase.from('profiles').select('*').in('id', allUserIds)
+    const { data: profiles } = await supabase.from('profiles').select(PROFILE_COLS).in('id', allUserIds)
     const profileMap = {}
     for (const p of profiles || []) profileMap[p.id] = p
 

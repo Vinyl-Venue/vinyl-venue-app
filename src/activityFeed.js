@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from './supabaseClient'
+import { PROFILE_COLS } from './profileCols'
 
 // Shared by the compact strip on Profile and the full Activity page, so
 // both read the same events the same way. Previously this lived inline in
@@ -18,7 +19,7 @@ export async function fetchActivityEvents(userId) {
   const followedIds = (followRows || []).map((row) => row.following_id)
   if (followedIds.length === 0) return { events: [], followingCount: 0 }
 
-  const { data: profilesData } = await supabase.from('profiles').select('*').in('id', followedIds)
+  const { data: profilesData } = await supabase.from('profiles').select(PROFILE_COLS).in('id', followedIds)
   const profileById = new Map((profilesData || []).map((p) => [p.id, p]))
 
   const [albumsRes, listingsRes, recsRes] = await Promise.all([
@@ -62,7 +63,7 @@ export async function fetchActivityEvents(userId) {
 
   const reviewerIds = [...new Set(reviews.map((r) => r.reviewer_id))].filter((id) => !profileById.has(id))
   if (reviewerIds.length > 0) {
-    const { data: reviewerProfiles } = await supabase.from('profiles').select('*').in('id', reviewerIds)
+    const { data: reviewerProfiles } = await supabase.from('profiles').select(PROFILE_COLS).in('id', reviewerIds)
     for (const rp of reviewerProfiles || []) profileById.set(rp.id, rp)
   }
 

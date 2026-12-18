@@ -5,6 +5,7 @@ import { supabase } from './supabaseClient'
 import { useAuth } from './AuthContext'
 import { formatStamp } from './utils'
 import { fetchHiddenIds } from './useBlocks'
+import { PROFILE_COLS } from './profileCols'
 
 function MessagesInboxPage() {
   const { user } = useAuth()
@@ -72,14 +73,14 @@ function MessagesInboxPage() {
     if (otherIds.length > 0) {
       const { data: profiles } = await supabase
         .from('profiles')
-        .select('*')
+        .select(PROFILE_COLS)
         .in('id', otherIds)
 
       const profileById = new Map((profiles || []).map((p) => [p.id, p]))
       conversationList.forEach((c) => {
         const p = profileById.get(c.otherId)
-        c.email = p?.email || 'Unknown user'
-        c.displayName = p?.display_name || c.email
+        c.email = ''
+        c.displayName = p?.display_name || 'Unknown user'
         c.avatarUrl = p?.avatar_url || ''
       })
     }

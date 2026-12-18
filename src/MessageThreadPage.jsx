@@ -4,6 +4,7 @@ import Header from './Header'
 import { supabase } from './supabaseClient'
 import { useAuth } from './AuthContext'
 import { formatStamp } from './utils'
+import { PROFILE_COLS } from './profileCols'
 
 function MessageThreadPage() {
   const { userId: otherId } = useParams()
@@ -54,7 +55,7 @@ function MessageThreadPage() {
 
     const { data: profileData } = await supabase
       .from('profiles')
-      .select('*')
+      .select(PROFILE_COLS)
       .eq('id', otherId)
       .maybeSingle()
 
@@ -139,7 +140,7 @@ function MessageThreadPage() {
             alt=""
             className="w-10 h-10 object-cover rounded-full"
           />
-          <h2 className="text-[34px] leading-tight font-serif italic font-normal m-0">{otherProfile?.display_name || otherProfile?.email || 'Unknown user'}</h2>
+          <h2 className="text-[34px] leading-tight font-serif italic font-normal m-0">{otherProfile?.display_name || 'Unknown user'}</h2>
         </Link>
 
         {loading && <p className="font-sans text-sm text-text-muted">Loading...</p>}

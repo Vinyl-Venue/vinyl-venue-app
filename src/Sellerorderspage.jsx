@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import Header from './Header'
 import { supabase } from './supabaseClient'
 import { useAuth } from './AuthContext'
+import { PROFILE_COLS } from './profileCols'
 
 function SellerOrdersPage() {
   const { user } = useAuth()
@@ -37,12 +38,12 @@ function SellerOrdersPage() {
     if (buyerIds.length > 0) {
       const { data: profiles } = await supabase
         .from('profiles')
-        .select('*')
+        .select(PROFILE_COLS)
         .in('id', buyerIds)
 
       const emailMap = {}
       for (const p of profiles || []) {
-        emailMap[p.id] = p.email
+        emailMap[p.id] = p.display_name
       }
       setBuyerEmails(emailMap)
     }

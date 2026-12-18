@@ -5,6 +5,7 @@ import { supabase } from './supabaseClient'
 import { attachRarity, displayNameFor } from './utils'
 import { rowToAlbum } from './profile/profileData'
 import { computeShelfMetrics, formatMonth } from './profile/profileMetrics'
+import { PROFILE_COLS } from './profileCols'
 
 const monoLabel = 'font-mono text-[10px] tracking-wider uppercase text-text-muted'
 
@@ -40,7 +41,7 @@ function ProfileMetricsPage() {
   useEffect(() => {
     let cancelled = false
     async function load() {
-      const { data: profileData } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle()
+      const { data: profileData } = await supabase.from('profiles').select(PROFILE_COLS).eq('id', userId).maybeSingle()
       const { data, error } = await supabase.from('albums').select('*').eq('user_id', userId)
       if (error) console.error('Error loading albums:', error.message)
       const withRarity = await attachRarity((data || []).map(rowToAlbum))

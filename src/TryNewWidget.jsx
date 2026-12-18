@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from './supabaseClient'
 import { useAuth } from './AuthContext'
 import { computeSimilarity, uniqueValues, displayNameFor } from './utils'
+import { PROFILE_COLS } from './profileCols'
 
 function TryNewWidget() {
   const { user } = useAuth()
@@ -63,7 +64,7 @@ function TryNewWidget() {
 
     const { data: candidateProfile } = await supabase
       .from('profiles')
-      .select('*')
+      .select(PROFILE_COLS)
       .eq('id', lowestUserId)
       .maybeSingle()
 

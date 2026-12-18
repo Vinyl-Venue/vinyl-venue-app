@@ -1,4 +1,5 @@
 import { supabase } from '../supabaseClient'
+import { PROFILE_COLS } from '../profileCols'
 
 // "Download my data": everything a person has put on Vinyl Venue, as spreadsheet files (CSV) inside one
 // ZIP. Read straight from the database, so it covers every album and every field, not just what the
@@ -116,8 +117,10 @@ function buildZip(files) {
 
 // Returns { albums, files } so the page can say what was downloaded.
 export async function downloadMyData(userId) {
+  // Your own sign-in address comes from your session (profiles.email is hidden from everyone but the database).
+  const myEmail = (await supabase.auth.getUser()).data?.user?.email || ''
   const [profile, albums, listings, events, wishlist, crates, favorites, gear] = await Promise.all([
-    supabase.from('profiles').select('*').eq('id', userId).maybeSingle().then((r) => r.data),
+    supabase.from('profiles').select(PROFILE_COLS).eq('id', userId).maybeSingle().then((r) => r.data),
     fetchAll('albums', (q) => q.eq('user_id', userId).order('id')),
     fetchAll('listings', (q) => q.eq('user_id', userId).order('id')),
     fetchAll('album_events', (q) => q.eq('user_id', userId).order('id')),
@@ -169,7 +172,7 @@ export async function downloadMyData(userId) {
     {
       name: 'profile.csv',
       content: toCsv(['display_name', 'email', 'band_or_project', 'bio', 'gear_notes', 'joined_on'],
-        [[profile?.display_name, profile?.email, profile?.band_name, profile?.bio, profile?.gear_notes, (profile?.created_at || '').slice(0, 10)]])
+        [[profile?.display_name, myEmail, profile?.band_name, profile?.bio, profile?.gear_notes, (profile?.created_at || '').slice(0, 10)]])
     },
     {
       name: 'README.txt',

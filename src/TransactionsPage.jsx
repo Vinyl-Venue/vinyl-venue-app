@@ -5,6 +5,7 @@ import AddToShelfPrompt from './AddToShelfPrompt'
 import { supabase } from './supabaseClient'
 import { useAuth } from './AuthContext'
 import { displayNameFor, avatarPlaceholder } from './utils'
+import { PROFILE_COLS } from './profileCols'
 
 const STATUS_LABELS = {
   pending: 'Pending',
@@ -260,9 +261,9 @@ function TransactionsPage() {
 
     const buyerIds = [...new Set((listingsData || []).map((l) => l.buyer_id).filter(Boolean))]
     if (buyerIds.length > 0) {
-      const { data: profiles } = await supabase.from('profiles').select('*').in('id', buyerIds)
+      const { data: profiles } = await supabase.from('profiles').select(PROFILE_COLS).in('id', buyerIds)
       const emailMap = {}
-      for (const p of profiles || []) emailMap[p.id] = p.email
+      for (const p of profiles || []) emailMap[p.id] = p.display_name
       setBuyerEmails(emailMap)
     }
 
@@ -341,9 +342,9 @@ function TransactionsPage() {
 
     const sellerIds = [...new Set(combined.map((l) => l.user_id))]
     if (sellerIds.length > 0) {
-      const { data: profiles } = await supabase.from('profiles').select('*').in('id', sellerIds)
+      const { data: profiles } = await supabase.from('profiles').select(PROFILE_COLS).in('id', sellerIds)
       const emailMap = {}
-      for (const p of profiles || []) emailMap[p.id] = p.email
+      for (const p of profiles || []) emailMap[p.id] = p.display_name
       setSellerEmails(emailMap)
     }
 
@@ -403,7 +404,7 @@ function TransactionsPage() {
 
     const { data: received, error: receivedError } = await supabase
       .from('trade_offers')
-      .select('*, listings(*), trade_offer_items(*, albums(*)), offerer:profiles!trade_offers_offerer_id_fkey(*)')
+      .select('*, listings(*), trade_offer_items(*, albums(*)), offerer:profiles!trade_offers_offerer_id_fkey(id, display_name, avatar_url)')
       .eq('seller_id', user.id)
       .order('created_at', { ascending: false })
 
@@ -415,7 +416,7 @@ function TransactionsPage() {
 
     const { data: sent, error: sentError } = await supabase
       .from('trade_offers')
-      .select('*, listings(*), trade_offer_items(*, albums(*)), seller:profiles!trade_offers_seller_id_fkey(*)')
+      .select('*, listings(*), trade_offer_items(*, albums(*)), seller:profiles!trade_offers_seller_id_fkey(id, display_name, avatar_url)')
       .eq('offerer_id', user.id)
       .order('created_at', { ascending: false })
 

@@ -4,6 +4,7 @@ import Header from './Header'
 import { supabase } from './supabaseClient'
 import { useAuth } from './AuthContext'
 import { timeAgo, displayNameFor, avatarPlaceholder } from './utils'
+import { PROFILE_COLS } from './profileCols'
 
 function BoardPage() {
   const { user } = useAuth()
@@ -66,7 +67,7 @@ function BoardPage() {
 
     const authorIds = [...new Set(topicRows.map((t) => t.user_id))]
     const { data: profiles } = authorIds.length > 0
-      ? await supabase.from('profiles').select('*').in('id', authorIds)
+      ? await supabase.from('profiles').select(PROFILE_COLS).in('id', authorIds)
       : { data: [] }
     const profileById = new Map((profiles || []).map((p) => [p.id, p]))
 

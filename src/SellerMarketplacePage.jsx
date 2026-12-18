@@ -15,6 +15,7 @@ import { loadPriceAverages, dealPercent } from './marketplace/priceStats'
 import SuggestedRow from './marketplace/SuggestedRow'
 import { buildTaste, suggestListings } from './marketplace/suggestions'
 import { rowToListing, attachHighestBids, LISTING_TYPE_LABELS, fuzzyMatchKey } from './utils'
+import { PROFILE_COLS } from './profileCols'
 
 function StarDisplay({ rating }) {
   return (
@@ -95,7 +96,7 @@ function SellerMarketplacePage() {
 
     const { data: profileData } = await supabase
       .from('profiles')
-      .select('*')
+      .select(PROFILE_COLS)
       .eq('id', userId)
       .maybeSingle()
 
@@ -356,7 +357,7 @@ function SellerMarketplacePage() {
         <div className="grid gap-7 grid-cols-1 lg:grid-cols-[1fr_380px]">
           <div className="min-w-0">
             <h2 className="text-[34px] leading-tight font-serif italic font-normal mb-1">
-              {isOwnMarketplace ? 'My marketplace' : `${profile ? (profile.display_name || profile.email) : 'Seller'}'s marketplace`}
+              {isOwnMarketplace ? 'My marketplace' : `${profile ? (profile.display_name || 'A collector') : 'Seller'}'s marketplace`}
             </h2>
 
             {isAllowed && (

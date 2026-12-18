@@ -108,7 +108,7 @@ function DiscoverPage() {
     const { data, error } = await supabase
       .from('profiles')
       .select('id, display_name, avatar_url')
-      .or(`display_name.ilike.%${searchText.trim().replace(/[%,()]/g, '')}%,email.ilike.%${searchText.trim().replace(/[%,()]/g, '')}%`)
+      .ilike('display_name', `%${searchText.trim().replace(/[%,()_\\]/g, '')}%`)
       .neq('id', user.id)
       .limit(20)
 

@@ -43,6 +43,7 @@ import ShelfAlbumGrid from './profile/ShelfAlbumGrid'
 import CopyCompare from './profile/CopyCompare'
 import { groupByAlbum } from './marketplace/pressings'
 import ShelfEmptyState from './profile/ShelfEmptyState'
+import { PROFILE_COLS } from './profileCols'
 
 const MAX_WISHLIST_RANK = 25
 
@@ -154,7 +155,7 @@ function ProfilePage() {
 
     const { data: profileData } = await supabase
       .from('profiles')
-      .select('*')
+      .select(PROFILE_COLS)
       .eq('id', userId)
       .maybeSingle()
 
@@ -1230,7 +1231,7 @@ function ProfilePage() {
       )}
 
       {showImportModal && (
-        <ImportCsvModal onImport={handleImportAlbums} onUpdate={handleUpdateFromCsv} onClose={() => setShowImportModal(false)} />
+        <ImportCsvModal onImport={handleImportAlbums} onUpdate={handleUpdateFromCsv} onListingsCreated={fetchAlbums} onClose={() => setShowImportModal(false)} />
       )}
 
       {showScanCrateModal && (

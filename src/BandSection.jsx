@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from './supabaseClient'
 import { useAuth } from './AuthContext'
 import { computeSimilarity, displayNameFor, avatarPlaceholder } from './utils'
+import { PROFILE_COLS } from './profileCols'
 
 const ROLES = ['Guitarist', 'Drums', 'Bassist', 'Keyboard']
 
@@ -42,7 +43,7 @@ function BandSection({ bandName }) {
 
     const { data: profiles } = await supabase
       .from('profiles')
-      .select('*')
+      .select(PROFILE_COLS)
       .in('id', followingIds)
     const profileById = new Map((profiles || []).map((p) => [p.id, p]))
 

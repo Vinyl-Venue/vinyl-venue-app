@@ -5,6 +5,7 @@ import { supabase } from './supabaseClient'
 import { useAuth } from './AuthContext'
 import { displayNameFor, avatarPlaceholder } from './utils'
 import { SkeletonRows } from './Skeleton'
+import { PROFILE_COLS } from './profileCols'
 
 // Global search only covers people and active listings — not personal
 // shelves. Someone's private collection isn't something a stranger
@@ -33,7 +34,7 @@ function SearchResultsPage() {
     }
   }, [query])
 
-  // Each word must match somewhere (title OR artist, or name OR email),
+  // Each word must match somewhere (title OR artist, or display name),
   // so "miles kind" finds Kind of Blue by Miles Davis. Characters that
   // are special inside a PostgREST filter string (commas, parentheses,
   // quotes, % and _) are stripped first: a search like "Sgt. Pepper's
@@ -68,9 +69,9 @@ function SearchResultsPage() {
 
     const [peopleRes, listingsRes, shelfRes] = await Promise.all([
       matchAllTerms(
-        supabase.from('profiles').select('*').neq('id', user.id).limit(20),
+        supabase.from('profiles').select(PROFILE_COLS).neq('id', user.id).limit(20),
         terms,
-        ['email', 'display_name']
+        ['display_name']
       ),
       matchAllTerms(
         supabase
@@ -99,10 +100,10 @@ function SearchResultsPage() {
 
     const profileIds = [...new Set([...listingRows.map((r) => r.user_id), ...shelfRows.map((r) => r.user_id)])]
     const { data: ownerProfiles } = profileIds.length > 0
-      ? await supabase.from('profiles').select('id, display_name, email').in('id', profileIds)
+      ? await supabase.from('profiles').select('id, display_name').in('id', profileIds)
       : { data: [] }
     const ownerById = new Map((ownerProfiles || []).map((p) => [p.id, p]))
-    const nameFor = (id) => ownerById.get(id)?.display_name || ownerById.get(id)?.email || 'Unknown'
+    const nameFor = (id) => ownerById.get(id)?.display_name || 'Unknown'
 
     setPeople(peopleRes.data || [])
     setListings(listingRows.map((row) => ({

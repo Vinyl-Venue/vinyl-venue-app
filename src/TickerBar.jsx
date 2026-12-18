@@ -4,6 +4,7 @@ import { supabase } from './supabaseClient'
 import { matchKey } from './utils'
 import { loadPriceAverages, dealPercent } from './marketplace/priceStats'
 import { useAuth } from './AuthContext'
+import { PROFILE_COLS } from './profileCols'
 
 const MAX_ITEMS = 15
 const DEAL_THRESHOLD = 15 // % below the platform average before a PRICE event fires
@@ -96,12 +97,12 @@ function TickerBar() {
 
       const { data: profile } = await supabase
         .from('profiles')
-        .select('*')
+        .select(PROFILE_COLS)
         .eq('id', album.user_id)
         .maybeSingle()
       if (profile && profile.show_in_ticker === false) return
 
-      const name = profile?.display_name || profile?.email?.split('@')[0] || 'A collector'
+      const name = profile?.display_name || 'A collector'
       pushItem('RARE FIND', `${name} added ${album.title} · one of the rarest records on Vinyl Venue`, `/profile/${album.user_id}`)
     }
 
