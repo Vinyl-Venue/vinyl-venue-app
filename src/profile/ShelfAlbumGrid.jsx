@@ -24,7 +24,7 @@ const arrow = 'w-6 h-7 flex-shrink-0 rounded border-0 bg-transparent text-text t
 
 // One stacked tile: the other pressings' covers peek out behind the front
 // card toward the top-right, fading with depth, like the Crates view.
-function PressingStack({ items, renderCard }) {
+function PressingStack({ items, renderCard, onCompare }) {
   const [idx, setIdx] = useState(0)
   const n = items.length
   const cur = idx % n
@@ -82,6 +82,16 @@ function PressingStack({ items, renderCard }) {
         </button>
         <button type="button" aria-label={`Next ${noun}`} className={arrow} onClick={(e) => flip(1, e)}>&rsaquo;</button>
       </div>
+      {onCompare && (
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); onCompare(items) }}
+          className="block w-full mt-1 py-1 text-[11px] text-accent bg-transparent border-0 underline cursor-pointer font-sans"
+          style={{ paddingRight: pad }}
+        >
+          Compare {n === 2 ? 'both' : `all ${n}`} side by side
+        </button>
+      )}
       {listOpen && (
         <ul className="list-none m-0 mt-1 p-0 border border-border rounded bg-surface font-sans" style={{ marginRight: pad }}>
           {items.map((it, i) => (
@@ -102,7 +112,7 @@ function PressingStack({ items, renderCard }) {
 }
 
 // stackPressings=false lists every pressing as its own tile (used when the shelf is grouped by pressing year).
-function ShelfAlbumGrid({ albums, isOwnProfile, onDelete, onEdit, onSelect, stackPressings = true, selectMode = false, selectedIds, onToggle }) {
+function ShelfAlbumGrid({ albums, isOwnProfile, onDelete, onEdit, onSelect, onCompare, stackPressings = true, selectMode = false, selectedIds, onToggle }) {
   function card(album, i) {
     const picked = selectMode && !!selectedIds && selectedIds.has(album?.id)
     const tile = (
@@ -143,7 +153,7 @@ function ShelfAlbumGrid({ albums, isOwnProfile, onDelete, onEdit, onSelect, stac
       {stackPressings && groupAlbums(albums).map((group) =>
         group.items.length === 1
           ? card(group.items[0], 0)
-          : <PressingStack key={group.key} items={group.items} renderCard={card} />
+          : <PressingStack key={group.key} items={group.items} renderCard={card} onCompare={selectMode ? null : onCompare} />
       )}
     </div>
   )

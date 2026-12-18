@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import CrateViewer from './CrateViewer'
 import { supabase } from '../supabaseClient'
 
-// Read-only preview of a collector's Mini-crates: six crates, three covers
+// Read-only preview of a collector's Playlists: six crates, three covers
 // each. The full crate manager (create, reorder, highlights) is CrateSection,
 // reached through "View all".
 function MiniCratesPreview({ userId, isOwnProfile, onViewAll, onOpenAlbum, reloadKey = 0 }) {
@@ -55,17 +55,17 @@ function MiniCratesPreview({ userId, isOwnProfile, onViewAll, onOpenAlbum, reloa
 
   const heading = (
     <div className="flex flex-col gap-1 lg:col-start-2 lg:row-start-1">
-      <h2 className="m-0 font-serif italic font-normal text-[28px] leading-tight">Mini-crates</h2>
+      <h2 className="m-0 font-serif italic font-normal text-[28px] leading-tight">Playlists</h2>
       <div className="flex items-baseline gap-3 text-[13px] leading-snug">
         {openCrate ? (
           <>
-            <button onClick={() => setOpenCrateId(null)} className="text-accent bg-transparent border-0 p-0 cursor-pointer text-[13px]">← All crates</button>
+            <button onClick={() => setOpenCrateId(null)} className="text-accent bg-transparent border-0 p-0 cursor-pointer text-[13px]">← All playlists</button>
             <span className="text-text-muted truncate">{openCrate.name}</span>
           </>
         ) : (
           <>
             <span className="text-text-muted">
-              {crates.length > 0 ? `${crates.length} crate${crates.length === 1 ? '' : 's'}` : 'Playlist-style crates from the shelf'}
+              {crates.length > 0 ? `${crates.length} playlist${crates.length === 1 ? '' : 's'}` : 'Records from your shelf, grouped your way'}
             </span>
             {crates.length > 0 && (
               <button onClick={onViewAll} className="text-accent bg-transparent border-0 p-0 cursor-pointer text-[13px]">View all</button>
@@ -83,12 +83,12 @@ function MiniCratesPreview({ userId, isOwnProfile, onViewAll, onOpenAlbum, reloa
         <div className="lg:col-start-2 lg:row-start-2 border border-dashed border-border-strong flex flex-col items-center justify-center gap-2.5 p-6 text-center">
           {isOwnProfile ? (
             <>
-              <div className="font-serif italic text-xl">No crates yet</div>
+              <div className="font-serif italic text-xl">No playlists yet</div>
               <div className="text-sm text-text-muted">Group albums from your shelf into themes like Rainy day or Dinner party.</div>
-              <button onClick={onViewAll} className="min-h-11 px-5 bg-surface text-text border border-border-strong text-sm cursor-pointer">Make a crate</button>
+              <button onClick={onViewAll} className="min-h-11 px-5 bg-surface text-text border border-border-strong text-sm cursor-pointer">Make a playlist</button>
             </>
           ) : (
-            <div className="text-sm text-text-muted">No crates shared yet.</div>
+            <div className="text-sm text-text-muted">No playlists shared yet.</div>
           )}
         </div>
       </>

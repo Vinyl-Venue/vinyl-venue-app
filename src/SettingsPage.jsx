@@ -221,7 +221,7 @@ function SettingsPage() {
         </Section>
 
         <Section title="Your data">
-          <p className="text-sm text-text-muted mt-0">Download everything you have put on Vinyl Venue: every album with all its details, the history of each copy, your wishlist, listings, crates, favorites and gear. You get one ZIP of spreadsheet (.csv) files.</p>
+          <p className="text-sm text-text-muted mt-0">Download everything you have put on Vinyl Venue: every album with all its details, the history of each copy, your wishlist, listings, playlists, favorites and gear. You get one ZIP of spreadsheet (.csv) files.</p>
           <button onClick={exportData} disabled={exporting} className={`${btnClass} disabled:opacity-60`}>{exporting ? 'Preparing your download...' : 'Download my data'}</button>
           {exportMsg && <p className="text-sm text-text-muted mt-2 mb-0">{exportMsg}</p>}
           <p className="text-sm text-text-muted mt-3 mb-0">To edit your shelf in a spreadsheet and upload it back, use Export CSV and Import CSV under More on your shelf. <Link to={`/profile/${user?.id}`} className="text-accent">Go to my shelf</Link></p>

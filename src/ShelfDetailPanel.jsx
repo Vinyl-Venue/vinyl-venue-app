@@ -13,7 +13,7 @@ import AlbumDetailContent from './AlbumDetailContent'
 // carries condition editing and the listing form for the owner) plus a
 // quick-action row: owner gets Edit and Move to crate, a visitor gets
 // Add to my Most wanted.
-function ShelfDetailPanel({ album, onClose, isOwnAlbum, onEdit, onMoveToCrate, onDelete, onAddToMostWanted, addedToMostWanted }) {
+function ShelfDetailPanel({ album, onClose, isOwnAlbum, onEdit, onMoveToCrate, onDelete, onAddToMostWanted, addedToMostWanted, onCompare, siblingCount = 0 }) {
   return (
     <div
       className="hidden lg:block bg-surface border border-border sticky top-4 overflow-y-auto overflow-x-hidden self-start"
@@ -28,6 +28,13 @@ function ShelfDetailPanel({ album, onClose, isOwnAlbum, onEdit, onMoveToCrate, o
 
       {album ? (
         <>
+          {siblingCount > 1 && onCompare && (
+            <div className="px-5 pt-3 font-sans">
+              <button onClick={onCompare} className="min-h-10 w-full bg-surface text-text border border-border-strong text-sm cursor-pointer hover:border-accent hover:text-accent">
+                Compare {siblingCount === 2 ? 'both' : `all ${siblingCount}`} copies side by side
+              </button>
+            </div>
+          )}
           <AlbumDetailContent
             key={album.id}
             album={album}

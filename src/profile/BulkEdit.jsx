@@ -29,7 +29,7 @@ function describe(c, count) {
   if (c.label.trim()) parts.push(`set the label to "${c.label.trim()}"`)
   if (c.country.trim()) parts.push(`set the pressing country to "${c.country.trim()}"`)
   if (c.note.trim()) parts.push('add a note')
-  if (c.crateId) parts.push(`add them to the crate "${c.crateName}"`)
+  if (c.crateId) parts.push(`add them to the playlist "${c.crateName}"`)
   if (hasAcquisition(c.acq)) parts.push('add an acquisition entry to each album’s history')
   return `For ${count} album${count === 1 ? '' : 's'}: ${parts.join('; ')}.`
 }
@@ -109,7 +109,7 @@ export async function applyChanges(albums, c, userId) {
     const rows = ids.filter((id) => !have.has(id)).map((id) => ({ crate_id: c.crateId, album_id: id, sort_order: next++ }))
     if (rows.length) {
       const { data, error } = await supabase.from('crate_albums').insert(rows).select('id')
-      if (error) throw new Error(`The albums were updated, but adding them to the crate failed: ${error.message}`)
+      if (error) throw new Error(`The albums were updated, but adding them to the playlist failed: ${error.message}`)
       undo.crateRowIds = (data || []).map((r) => r.id)
     }
   }
@@ -258,12 +258,12 @@ export function BulkEditModal({ albums, userId, onClose, onApplied }) {
           <input type="text" aria-label="Note to add" placeholder="Add a note to each (added after any existing notes)" value={c.note} onChange={(e) => set({ note: e.target.value })} className={`${field} w-full mt-2.5`} />
         </Section>
 
-        <Section title="Crate">
-          <select aria-label="Add to crate" value={c.crateId} onChange={(e) => set({ crateId: e.target.value, crateName: crates.find((x) => String(x.id) === e.target.value)?.name || '' })} className={field}>
-            <option value="">Don&rsquo;t add to a crate</option>
+        <Section title="Playlist">
+          <select aria-label="Add to playlist" value={c.crateId} onChange={(e) => set({ crateId: e.target.value, crateName: crates.find((x) => String(x.id) === e.target.value)?.name || '' })} className={field}>
+            <option value="">Don&rsquo;t add to a playlist</option>
             {crates.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
-          {crates.length === 0 && <p className="m-0 mt-1.5 text-[12px] text-text-faint">You have no crates yet. Create one from the Crates tab first.</p>}
+          {crates.length === 0 && <p className="m-0 mt-1.5 text-[12px] text-text-faint">You have no playlists yet. Create one from Playlists on your profile first.</p>}
         </Section>
 
         <Section title="Purchase details" hint="Adds an acquisition entry to each album's history. Leave empty to skip.">

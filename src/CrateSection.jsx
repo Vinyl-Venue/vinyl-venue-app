@@ -168,8 +168,8 @@ function CrateCard({ crate, isOwnProfile, realAlbums, onOpenAlbum, onDeleteCrate
         {isOwnProfile && !addingAlbum && (
           <button
             onClick={() => setAddingAlbum(true)}
-            title="Add album to crate"
-            aria-label="Add album to crate"
+            title="Add album to playlist"
+            aria-label="Add album to playlist"
             className="text-accent bg-transparent border-0 cursor-pointer text-sm leading-none flex-shrink-0"
           >
             +
@@ -203,7 +203,7 @@ function CrateCard({ crate, isOwnProfile, realAlbums, onOpenAlbum, onDeleteCrate
       )}
 
       {crate.albums.length === 0 ? (
-        <p className="text-xs text-text-faint mb-2">No albums in this crate yet.</p>
+        <p className="text-xs text-text-faint mb-2">No albums in this playlist yet.</p>
       ) : viewMode === 'list' ? (
         // Scrollable, not paginated — fits roughly 5 rows before
         // scrolling kicks in via overflow, rather than a "show more"
@@ -309,7 +309,7 @@ function CrateCard({ crate, isOwnProfile, realAlbums, onOpenAlbum, onDeleteCrate
               onClick={() => onRemoveAlbum(activeAlbum.crateAlbumId)}
               className="text-[10px] text-text-faint bg-transparent border-0 cursor-pointer hover:text-accent block mx-auto mt-1"
             >
-              Remove from crate
+              Remove from playlist
             </button>
           )}
 
@@ -589,25 +589,25 @@ function CrateSection({ userId, isOwnProfile, realAlbums, onOpenAlbum }) {
   return (
     <div className="mb-8 font-sans">
       <div className="flex items-center justify-between mb-1">
-        <h2 className="m-0 font-serif italic font-normal text-[28px] leading-tight text-text">Mini-Crates</h2>
+        <h2 className="m-0 font-serif italic font-normal text-[28px] leading-tight text-text">Playlists</h2>
         {isOwnProfile && !creatingCrate && (
           <button
             onClick={openCreateForm}
             className="text-[10px] uppercase tracking-wider text-accent bg-transparent border-0 cursor-pointer"
           >
-            + New crate
+            + New playlist
           </button>
         )}
       </div>
       <p className="text-xs text-text-faint mb-3">
-        Curated groupings from your own shelf — like a playlist, built from records you actually own.
+        Curated groupings from your own shelf, built from records you actually own.
       </p>
 
       {creatingCrate && (
         <div className="bg-surface border border-border rounded p-3 mb-4">
           <input
             type="text"
-            placeholder="Crate name — e.g. Sunday morning jazz"
+            placeholder="Playlist name — e.g. Sunday morning jazz"
             value={nameInput}
             onChange={(e) => setNameInput(e.target.value)}
             className="w-full bg-bg border border-border text-text px-2.5 py-1.5 rounded text-sm mb-2"
@@ -649,7 +649,7 @@ function CrateSection({ userId, isOwnProfile, realAlbums, onOpenAlbum }) {
               disabled={saving || !nameInput.trim() || selectedAlbumIds.length === 0}
               className="bg-accent text-bg border-0 px-3 py-1.5 rounded text-xs font-bold cursor-pointer disabled:opacity-60"
             >
-              {saving ? 'Creating...' : 'Create crate'}
+              {saving ? 'Creating...' : 'Create playlist'}
             </button>
             <button
               onClick={() => setCreatingCrate(false)}
@@ -663,7 +663,7 @@ function CrateSection({ userId, isOwnProfile, realAlbums, onOpenAlbum }) {
       )}
 
       {crates.length === 0 && !creatingCrate && (
-        <p className="text-xs text-text-faint">{isOwnProfile ? 'No crates yet. Crates group records into themes, like late-night jazz or road-trip rock. Create one to start.' : 'No crates shared yet.'}</p>
+        <p className="text-xs text-text-faint">{isOwnProfile ? 'No playlists yet. Playlists group records into themes, like late-night jazz or road-trip rock. Create one to start.' : 'No playlists shared yet.'}</p>
       )}
 
       <div className="flex flex-wrap gap-3">

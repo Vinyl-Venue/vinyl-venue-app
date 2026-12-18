@@ -30,14 +30,14 @@ function CrateViewer({ crate, onOpenAlbum, onManage }) {
   if (count === 0) {
     return (
       <div className="lg:col-start-2 lg:row-start-2 border border-dashed border-border-strong p-6 text-center text-sm text-text-muted font-sans">
-        This crate is empty.
-        {onManage && <div className="mt-3"><button onClick={onManage} className="min-h-11 px-4 bg-surface text-text border border-border-strong text-sm cursor-pointer">Manage crates</button></div>}
+        This playlist is empty.
+        {onManage && <div className="mt-3"><button onClick={onManage} className="min-h-11 px-4 bg-surface text-text border border-border-strong text-sm cursor-pointer">Manage playlists</button></div>}
       </div>
     )
   }
 
   return (
-    <div className="lg:col-start-2 lg:row-start-2 flex flex-col gap-2.5 font-sans min-w-0" aria-label={`${crate.name} crate`}>
+    <div className="lg:col-start-2 lg:row-start-2 flex flex-col gap-2.5 font-sans min-w-0" aria-label={`${crate.name} playlist`}>
       <div className="flex items-center gap-2">
         <button onClick={() => go(-1)} aria-label="Previous album" className="w-9 h-9 flex-shrink-0 bg-surface border border-border-strong text-lg cursor-pointer hover:border-accent hover:text-accent">‹</button>
         {/* Two offset layers behind the cover give the stacked-crate look. */}
@@ -74,7 +74,7 @@ function CrateViewer({ crate, onOpenAlbum, onManage }) {
 
       <div className="flex gap-2">
         <button onClick={() => onOpenAlbum?.(album.id)} className="flex-1 min-h-10 bg-text text-bg border-0 text-sm cursor-pointer">See details</button>
-        {onManage && <button onClick={onManage} className="flex-1 min-h-10 bg-surface text-text border border-border-strong text-sm cursor-pointer">Manage crates</button>}
+        {onManage && <button onClick={onManage} className="flex-1 min-h-10 bg-surface text-text border border-border-strong text-sm cursor-pointer">Manage playlists</button>}
       </div>
     </div>
   )

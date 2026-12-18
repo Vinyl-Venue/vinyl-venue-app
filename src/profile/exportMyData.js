@@ -157,7 +157,7 @@ export async function downloadMyData(userId) {
         listings.map((l) => [l.id, l.album_id, l.title, l.artist, l.listing_type, l.status, l.price, l.shipping_price, l.sold_price, (l.sold_at || '').slice(0, 10), l.trade_preference, (l.created_at || '').slice(0, 10), l.ends_at]))
     },
     {
-      name: 'crates.csv',
+      name: 'playlists.csv',
       content: toCsv(['crate', 'description', 'position', 'album_id', 'title', 'artist'],
         crateAlbums.map((ca) => [crateById.get(ca.crate_id)?.name, crateById.get(ca.crate_id)?.description, ca.sort_order, ca.album_id, albumById.get(ca.album_id)?.title, albumById.get(ca.album_id)?.artist]))
     },

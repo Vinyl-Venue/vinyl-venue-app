@@ -514,7 +514,7 @@ function AlbumDetailContent({ album, onClose, isOwnAlbum = false, onIdentify = n
               {menuOpen && (
                 <div className="absolute right-0 top-full mt-1 w-60 bg-surface border border-border shadow-lg p-2 flex flex-col gap-2 z-20">
                   {onMoveToCrate && (
-                    <button onClick={() => { setMenuOpen(false); onMoveToCrate(album) }} className="min-h-10 bg-surface text-text border border-border-strong text-sm cursor-pointer">Move to crate</button>
+                    <button onClick={() => { setMenuOpen(false); onMoveToCrate(album) }} className="min-h-10 bg-surface text-text border border-border-strong text-sm cursor-pointer">Add to playlist</button>
                   )}
                   {onDelete && <DeleteAlbumButton key={album.id} album={album} onDelete={onDelete} />}
                 </div>

@@ -40,6 +40,8 @@ import MostWantedBoard from './profile/MostWantedBoard'
 import MiniCratesPreview from './profile/MiniCratesPreview'
 import ShelfToolbar from './profile/ShelfToolbar'
 import ShelfAlbumGrid from './profile/ShelfAlbumGrid'
+import CopyCompare from './profile/CopyCompare'
+import { groupByAlbum } from './marketplace/pressings'
 import ShelfEmptyState from './profile/ShelfEmptyState'
 
 const MAX_WISHLIST_RANK = 25
@@ -74,6 +76,7 @@ function ProfilePage() {
   const [isFollowing, setIsFollowing] = useState(false)
   const [loading, setLoading] = useState(true)
   const [selectedAlbum, setSelectedAlbum] = useState(null)
+  const [compareItems, setCompareItems] = useState(null)
 
   // A new cover photo set from the detail panel shows up on the shelf straight away.
   useEffect(() => {
@@ -790,6 +793,14 @@ function ProfilePage() {
   const name = displayNameFor(profile)
   const hasListings = realAlbums.some((a) => a.listing)
 
+  // The other copies / pressings of the same album on this shelf (for "Compare side by side").
+  function siblingsOf(album) {
+    if (!album || album.isInCollection === false) return []
+    const group = groupByAlbum(realAlbums.filter((a) => a.isInCollection !== false)).find((g) => g.items.some((i) => i.id === album.id))
+    return group && group.items.length > 1 ? group.items : []
+  }
+  const selectedSiblings = siblingsOf(selectedAlbum)
+
   const stats = {
     albums: albums.length,
     rating: ratingInfo.count > 0 ? ratingInfo.average.toFixed(1) : null,
@@ -847,6 +858,7 @@ function ProfilePage() {
         </p>
       ) : (
         <ShelfAlbumGrid
+          onCompare={setCompareItems}
           albums={listedAlbums}
           isOwnProfile={false}
           onDelete={() => {}}
@@ -1014,6 +1026,7 @@ function ProfilePage() {
                     <ShelfCrateGridView albums={g.albums} onSelectAlbum={setSelectedAlbum} />
                   ) : (
                     <ShelfAlbumGrid
+                      onCompare={setCompareItems}
                       albums={g.albums}
                       stackPressings={false}
                       isOwnProfile={isOwnProfile}
@@ -1034,6 +1047,7 @@ function ProfilePage() {
             <ShelfCrateGridView albums={visibleRest} onSelectAlbum={setSelectedAlbum} />
           ) : (
             <ShelfAlbumGrid
+              onCompare={setCompareItems}
               albums={visibleRest}
               isOwnProfile={isOwnProfile}
               onDelete={handleDeleteAlbum}
@@ -1082,6 +1096,8 @@ function ProfilePage() {
         <div className="hidden lg:block lg:w-[360px] flex-none self-start sticky top-4">
           <ShelfDetailPanel
             album={selectedAlbum}
+            siblingCount={selectedSiblings.length}
+            onCompare={() => setCompareItems(selectedSiblings)}
             onClose={() => setSelectedAlbum(null)}
             isOwnAlbum={isOwnProfile}
             onEdit={startEditAlbum}
@@ -1181,6 +1197,13 @@ function ProfilePage() {
 
       {selectedAlbum && !editingAlbum && (
         <SidePanel onClose={() => setSelectedAlbum(null)} width={480} overlayOnly>
+          {selectedSiblings.length > 1 && (
+            <div className="px-5 pt-3 font-sans">
+              <button onClick={() => setCompareItems(selectedSiblings)} className="min-h-10 w-full bg-surface text-text border border-border-strong text-sm cursor-pointer hover:border-accent hover:text-accent">
+                Compare {selectedSiblings.length === 2 ? 'both' : `all ${selectedSiblings.length}`} copies side by side
+              </button>
+            </div>
+          )}
           <AlbumDetailContent
             key={selectedAlbum.id}
             album={selectedAlbum}
@@ -1191,6 +1214,15 @@ function ProfilePage() {
             onDelete={isOwnProfile ? (id, opts) => { setSelectedAlbum(null); handleDeleteAlbum(id, opts) } : null}
           />
         </SidePanel>
+      )}
+
+      {compareItems && (
+        <CopyCompare
+          items={compareItems}
+          isOwn={isOwnProfile}
+          onClose={() => setCompareItems(null)}
+          onOpen={(a) => { setCompareItems(null); setSelectedAlbum(a) }}
+        />
       )}
 
       {wishlist.selectedWishlistItem && (
