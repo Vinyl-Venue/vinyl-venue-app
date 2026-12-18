@@ -19,6 +19,7 @@ import { supabase } from './supabaseClient'
 import { useAuth } from './AuthContext'
 import { rowToListing, attachHighestBids, LISTING_TYPE_LABELS, timeAgo, displayNameFor, avatarPlaceholder, fuzzyMatchKey } from './utils'
 import { SkeletonGrid } from './Skeleton'
+import { fetchHiddenIds } from './useBlocks'
 
 function MarketplacePage() {
   const { user } = useAuth()
@@ -127,7 +128,9 @@ function MarketplacePage() {
       return
     }
 
-    const mapped = data.map(rowToListing)
+    // Listings from people you blocked, or who blocked you, are not shown.
+    const hiddenIds = await fetchHiddenIds()
+    const mapped = data.filter((row) => !hiddenIds.has(row.user_id)).map(rowToListing)
     const withBids = await attachHighestBids(mapped)
 
     // An auction whose end time has passed but hasn't been resolved

@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { supabase } from '../supabaseClient'
 import { displayNameFor, avatarPlaceholder } from '../utils'
 import FollowButton from '../FollowButton'
 import ReportButton from '../ReportButton'
@@ -28,16 +29,29 @@ function ProfileBanner({
   onEditProfile, onFollowChange, onOpenReviews, comparison, onToggleCompare, stats, nowSpinning
 }) {
   const [copied, setCopied] = useState(false)
+  const [confirmBlock, setConfirmBlock] = useState(false)
+  const [blockErr, setBlockErr] = useState('')
+  const navigate = useNavigate()
   const name = displayNameFor(profile)
+
+  // With "Public shelf" on in Settings, Share copies a link anyone can open without an account.
+  const shareUrl = isOwnProfile && profile.shelf_public ? `${window.location.origin}/u/${userId}` : window.location.href
 
   async function handleShare() {
     try {
-      await navigator.clipboard.writeText(window.location.href)
+      await navigator.clipboard.writeText(shareUrl)
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     } catch {
-      window.prompt('Copy this profile link:', window.location.href)
+      window.prompt('Copy this profile link:', shareUrl)
     }
+  }
+
+  async function doBlock() {
+    setBlockErr('')
+    const { error } = await supabase.rpc('block_user', { p_id: userId })
+    if (error) { setBlockErr(error.message); return }
+    navigate('/home')
   }
 
   const joined = profile.created_at ? new Date(profile.created_at).getFullYear() : null
@@ -75,6 +89,16 @@ function ProfileBanner({
                 </>
               )}
               <ReportButton targetType="profile" targetId={userId} />
+              {confirmBlock ? (
+                <span className="inline-flex items-center gap-2 flex-wrap text-[13px] text-text-muted">
+                  Block {name}? You won't see each other's listings, and neither of you can message or follow the other.
+                  <button onClick={doBlock} className="min-h-11 px-4 bg-text text-bg border-0 text-sm cursor-pointer">Yes, block</button>
+                  <button onClick={() => setConfirmBlock(false)} className={outlineBtn}>Cancel</button>
+                  {blockErr && <span className="text-[#d97757]">{blockErr}</span>}
+                </span>
+              ) : (
+                <button onClick={() => setConfirmBlock(true)} className={outlineBtn}>Block</button>
+              )}
             </>
           )}
         </div>

@@ -4,6 +4,7 @@ import Header from './Header'
 import { supabase } from './supabaseClient'
 import { useAuth } from './AuthContext'
 import { formatStamp } from './utils'
+import { fetchHiddenIds } from './useBlocks'
 
 function MessagesInboxPage() {
   const { user } = useAuth()
@@ -63,7 +64,9 @@ function MessagesInboxPage() {
       }
     }
 
-    const conversationList = Array.from(byOtherUser.values())
+    // Conversations with someone you blocked (or who blocked you) are not listed.
+    const hiddenIds = await fetchHiddenIds()
+    const conversationList = Array.from(byOtherUser.values()).filter((c) => !hiddenIds.has(c.otherId))
     const otherIds = conversationList.map((c) => c.otherId)
 
     if (otherIds.length > 0) {

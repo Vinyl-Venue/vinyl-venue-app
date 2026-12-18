@@ -7,6 +7,7 @@ import SignInPage from './SignInPage'
 import SignUpPage from './SignUpPage'
 import NotFoundPage from './NotFoundPage'
 import ErrorBoundary from './ErrorBoundary'
+import BlockGate from './BlockGate'
 import { useAuth } from './AuthContext'
 
 // Each page below is its own chunk, downloaded when its route is first
@@ -15,6 +16,7 @@ const ForgotPasswordPage = lazy(() => import('./ForgotPasswordPage'))
 const ResetPasswordPage = lazy(() => import('./ResetPasswordPage'))
 const MarketplacePage = lazy(() => import('./MarketplacePage'))
 const ProfilePage = lazy(() => import('./ProfilePage'))
+const PublicShelfPage = lazy(() => import('./PublicShelfPage'))
 const DiscoverPage = lazy(() => import('./DiscoverPage'))
 const ProfileMetricsPage = lazy(() => import('./ProfileMetricsPage'))
 const ProfileNetworkPage = lazy(() => import('./ProfileNetworkPage'))
@@ -62,6 +64,7 @@ function App() {
           <Route path="/terms" element={<TermsPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/rules" element={<RulesPage />} />
+          <Route path="/u/:userId" element={<PublicShelfPage />} />
           {/* Guests open this from a host's link; no account needed. */}
           <Route path="/e/:token" element={<EventGuestPage />} />
           <Route
@@ -241,7 +244,7 @@ function App() {
             path="/profile/:userId"
             element={
               <ProtectedRoute>
-                <ProfilePage />
+                <BlockGate><ProfilePage /></BlockGate>
               </ProtectedRoute>
             }
           />
@@ -249,7 +252,7 @@ function App() {
             path="/profile/:userId/marketplace"
             element={
               <ProtectedRoute>
-                <SellerMarketplacePage />
+                <BlockGate><SellerMarketplacePage /></BlockGate>
               </ProtectedRoute>
             }
           />
@@ -257,7 +260,7 @@ function App() {
             path="/profile/:userId/metrics"
             element={
               <ProtectedRoute>
-                <ProfileMetricsPage />
+                <BlockGate><ProfileMetricsPage /></BlockGate>
               </ProtectedRoute>
             }
           />
@@ -265,7 +268,7 @@ function App() {
             path="/profile/:userId/followers"
             element={
               <ProtectedRoute>
-                <ProfileNetworkPage kind="followers" />
+                <BlockGate><ProfileNetworkPage kind="followers" /></BlockGate>
               </ProtectedRoute>
             }
           />
@@ -273,7 +276,7 @@ function App() {
             path="/profile/:userId/following"
             element={
               <ProtectedRoute>
-                <ProfileNetworkPage kind="following" />
+                <BlockGate><ProfileNetworkPage kind="following" /></BlockGate>
               </ProtectedRoute>
             }
           />

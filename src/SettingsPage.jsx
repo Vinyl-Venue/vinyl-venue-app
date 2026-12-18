@@ -4,6 +4,7 @@ import { supabase } from './supabaseClient'
 import { useAuth } from './AuthContext'
 import Header from './Header'
 import { downloadMyData } from './profile/exportMyData'
+import { useBlocks } from './useBlocks'
 
 // Shown to people who can't get into the email they signed up with.
 // Set this to a real inbox before launch; while empty, the help line points to the site owner.
@@ -29,6 +30,16 @@ function SettingsPage() {
   const [resetMsg, setResetMsg] = useState('')
   const [exporting, setExporting] = useState(false)
   const [exportMsg, setExportMsg] = useState('')
+  const [resendMsg, setResendMsg] = useState('')
+  const [shelfPublic, setShelfPublic] = useState(false)
+  const [shelfMsg, setShelfMsg] = useState('')
+  const [linkCopied, setLinkCopied] = useState(false)
+  const { mine: blockedRows, unblock } = useBlocks()
+  const [blockedNames, setBlockedNames] = useState({})
+  const [confirmEmail, setConfirmEmail] = useState('')
+  const [deleting, setDeleting] = useState(false)
+  const [deleteErr, setDeleteErr] = useState('')
+  const [deleteReasons, setDeleteReasons] = useState([])
 
   async function exportData() {
     setExporting(true)
@@ -46,11 +57,66 @@ function SettingsPage() {
     if (!user) return
     supabase
       .from('profiles')
-      .select('display_name')
+      .select('display_name, shelf_public')
       .eq('id', user.id)
       .maybeSingle()
-      .then(({ data }) => setDisplayName(data?.display_name || ''))
+      .then(({ data }) => {
+        setDisplayName(data?.display_name || '')
+        setShelfPublic(!!data?.shelf_public)
+      })
   }, [user])
+
+  useEffect(() => {
+    const ids = blockedRows.map((b) => b.blocked_id)
+    if (ids.length === 0) return
+    supabase.from('profiles').select('id, display_name').in('id', ids).then(({ data }) => {
+      setBlockedNames(Object.fromEntries((data || []).map((p) => [p.id, p.display_name || 'A collector'])))
+    })
+  }, [blockedRows])
+
+  const shelfUrl = `${window.location.origin}/u/${user?.id}`
+
+  async function toggleShelf(next) {
+    setShelfMsg('')
+    const { error } = await supabase.from('profiles').update({ shelf_public: next }).eq('id', user.id)
+    if (error) { setShelfMsg(error.message); return }
+    setShelfPublic(next)
+    setShelfMsg(next ? 'Your shelf is public. Anyone with the link can view it.' : 'Your shelf is private again. The link no longer works.')
+  }
+
+  async function copyShelfLink() {
+    try {
+      await navigator.clipboard.writeText(shelfUrl)
+      setLinkCopied(true)
+      setTimeout(() => setLinkCopied(false), 2000)
+    } catch {
+      window.prompt('Copy your public shelf link:', shelfUrl)
+    }
+  }
+
+  async function resendEmailChange() {
+    setResendMsg('')
+    const { error } = await supabase.auth.resend({ type: 'email_change', email: user.new_email, options: { emailRedirectTo: `${window.location.origin}/settings` } })
+    setResendMsg(error ? (/rate limit/i.test(error.message) ? 'Too many emails sent recently. Please try again in about an hour.' : error.message) : `Sent again to ${user.new_email}.`)
+  }
+
+  async function deleteAccount(e) {
+    e.preventDefault()
+    setDeleteErr('')
+    setDeleteReasons([])
+    setDeleting(true)
+    const { error } = await supabase.functions.invoke('delete-account', { body: { confirmEmail } })
+    if (error) {
+      let payload = null
+      try { payload = await error.context.json() } catch { /* no readable body */ }
+      setDeleting(false)
+      if (payload?.reasons?.length) setDeleteReasons(payload.reasons)
+      else setDeleteErr(payload?.error || error.message)
+      return
+    }
+    try { await supabase.auth.signOut() } catch { /* the account is already gone */ }
+    window.location.assign('/')
+  }
 
   async function saveName(e) {
     e.preventDefault()
@@ -114,8 +180,15 @@ function SettingsPage() {
 
         <Section title="Sign-in email">
           <p className="text-sm text-text-muted mt-0">
-            You currently sign in with <strong className="text-text">{user?.email}</strong>.
+            You currently sign in with <strong className="text-text">{user?.email}</strong>. This is also where we send password reset links and notifications.
           </p>
+          {user?.new_email && (
+            <div className="text-sm bg-bg border border-border rounded px-3 py-2.5 mb-3">
+              <div>Waiting for you to confirm <strong>{user.new_email}</strong>. Open the link we emailed there; until then keep using {user.email}.</div>
+              <button type="button" onClick={resendEmailChange} className="mt-2 bg-transparent border-0 p-0 text-accent text-sm cursor-pointer underline">Send the link again</button>
+              {resendMsg && <span className="ml-3 text-text-muted">{resendMsg}</span>}
+            </div>
+          )}
           <form onSubmit={changeEmail} className="flex flex-col gap-2.5">
             <input
               type="email"
@@ -152,6 +225,65 @@ function SettingsPage() {
           <button onClick={exportData} disabled={exporting} className={`${btnClass} disabled:opacity-60`}>{exporting ? 'Preparing your download...' : 'Download my data'}</button>
           {exportMsg && <p className="text-sm text-text-muted mt-2 mb-0">{exportMsg}</p>}
           <p className="text-sm text-text-muted mt-3 mb-0">To edit your shelf in a spreadsheet and upload it back, use Export CSV and Import CSV under More on your shelf. <Link to={`/profile/${user?.id}`} className="text-accent">Go to my shelf</Link></p>
+        </Section>
+
+        <Section title="Public shelf">
+          <p className="text-sm text-text-muted mt-0">
+            Off by default. When on, anyone with your link can see your shelf (cover, title, artist and pressing details) without an account. Conditions, prices, notes, purchase history, wishlist and messages stay private.
+          </p>
+          <label className="flex items-center gap-2.5 text-sm cursor-pointer">
+            <input type="checkbox" checked={shelfPublic} onChange={(e) => toggleShelf(e.target.checked)} className="w-4 h-4" />
+            Make my shelf public
+          </label>
+          {shelfPublic && (
+            <div className="mt-3 flex items-center gap-2 flex-wrap">
+              <input readOnly value={shelfUrl} onFocus={(e) => e.target.select()} className={inputClass} />
+              <button type="button" onClick={copyShelfLink} className={btnClass}>{linkCopied ? 'Copied' : 'Copy link'}</button>
+              <a href={shelfUrl} target="_blank" rel="noreferrer" className="text-accent text-sm">Preview</a>
+            </div>
+          )}
+          {shelfMsg && <p className="text-sm text-text-muted mt-2 mb-0">{shelfMsg}</p>}
+        </Section>
+
+        <Section title="Blocked collectors">
+          {blockedRows.length === 0 ? (
+            <p className="text-sm text-text-muted m-0">You haven't blocked anyone. To block someone, open their profile and choose Block.</p>
+          ) : (
+            <ul className="list-none p-0 m-0 flex flex-col gap-2">
+              {blockedRows.map((b) => (
+                <li key={b.blocked_id} className="flex items-center justify-between gap-3 text-sm">
+                  <span>{blockedNames[b.blocked_id] || 'A collector'}</span>
+                  <button type="button" onClick={() => unblock(b.blocked_id)} className="bg-transparent border border-border-strong px-3 py-1.5 text-sm cursor-pointer text-text">Unblock</button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+
+        <Section title="Delete my account">
+          <p className="text-sm text-text-muted mt-0">
+            This permanently deletes your shelf, wishlist, crates, listings, messages, forum posts, photos and history, and then your sign-in. It cannot be undone. Download your data above first if you want a copy.
+          </p>
+          <form onSubmit={deleteAccount} className="flex flex-col gap-2.5">
+            <label className="text-sm" htmlFor="confirm-delete-email">To confirm, type your account email: <strong>{user?.email}</strong></label>
+            <input id="confirm-delete-email" type="email" value={confirmEmail} onChange={(e) => setConfirmEmail(e.target.value)} className={inputClass} autoComplete="off" />
+            <div>
+              <button
+                type="submit"
+                disabled={deleting || confirmEmail.trim().toLowerCase() !== (user?.email || '').toLowerCase()}
+                className="bg-[#c0392b] text-white border-0 px-4 py-2.5 rounded font-sans text-sm cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                {deleting ? 'Deleting…' : 'Permanently delete my account'}
+              </button>
+            </div>
+            {deleteReasons.length > 0 && (
+              <div className="text-sm text-[#d97757]">
+                <p className="m-0 mb-1">We can't delete your account yet:</p>
+                <ul className="m-0 pl-5">{deleteReasons.map((r) => <li key={r}>{r}</li>)}</ul>
+              </div>
+            )}
+            {deleteErr && <p className="text-sm text-[#d97757] m-0">{deleteErr}</p>}
+          </form>
         </Section>
 
         <Section title="Legal">

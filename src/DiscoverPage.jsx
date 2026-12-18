@@ -4,6 +4,7 @@ import Header from './Header'
 import BandSection from './BandSection'
 import TryNewWidget from './TryNewWidget'
 import { supabase } from './supabaseClient'
+import { fetchHiddenIds } from './useBlocks'
 import { useAuth } from './AuthContext'
 import { displayNameFor, avatarPlaceholder } from './utils'
 
@@ -50,7 +51,8 @@ function DiscoverPage() {
   async function loadSimilar() {
     const { data, error } = await supabase.rpc('collectors_like_you', { p_limit: 8 })
     if (error) console.error('Error loading similar collectors:', error.message)
-    setSimilar(error ? [] : data || [])
+    const hiddenIds = await fetchHiddenIds()
+    setSimilar(error ? [] : (data || []).filter((p) => !hiddenIds.has(p.id || p.user_id)))
   }
 
   async function loadNetwork() {
@@ -113,7 +115,8 @@ function DiscoverPage() {
     if (error) {
       console.error('Error searching profiles:', error.message)
     } else {
-      setSearchResults(data)
+      const hiddenIds = await fetchHiddenIds()
+      setSearchResults((data || []).filter((p) => !hiddenIds.has(p.id)))
     }
   }
 
