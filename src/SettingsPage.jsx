@@ -146,7 +146,7 @@ function SettingsPage() {
       setEmailErr(/rate limit/i.test(error.message) ? 'Too many emails sent recently. Please try again in about an hour.' : error.message)
       return
     }
-    setEmailMsg(`We sent a confirmation link to ${next}. Your sign-in email changes once you open it. Until then, keep using ${user.email}.`)
+    setEmailMsg(`For security we sent a confirmation link to both ${user.email} and ${next}. Your sign-in email changes once you open both links. Until then, keep using ${user.email}.`)
     setNewEmail('')
   }
 
@@ -184,7 +184,7 @@ function SettingsPage() {
           </p>
           {user?.new_email && (
             <div className="text-sm bg-bg border border-border rounded px-3 py-2.5 mb-3">
-              <div>Waiting for you to confirm <strong>{user.new_email}</strong>. Open the link we emailed there; until then keep using {user.email}.</div>
+              <div>Waiting for you to confirm <strong>{user.new_email}</strong>. Open the link we emailed to {user.new_email} and the one sent to {user.email}; until both are opened, keep using {user.email}.</div>
               <button type="button" onClick={resendEmailChange} className="mt-2 bg-transparent border-0 p-0 text-accent text-sm cursor-pointer underline">Send the link again</button>
               {resendMsg && <span className="ml-3 text-text-muted">{resendMsg}</span>}
             </div>
@@ -205,7 +205,7 @@ function SettingsPage() {
             {emailErr && <p className="text-sm text-[#d97757] m-0">{emailErr}</p>}
           </form>
           <p className="text-xs text-text-muted mb-0 mt-3">
-            Can't open your old email any more? If you are still signed in, change it here. If you are signed out, contact{' '}
+            Can't open your old email any more? The change needs a link from both addresses, so contact{' '}
             {SUPPORT_EMAIL ? (
               <a href={`mailto:${SUPPORT_EMAIL}?subject=Can%27t%20access%20my%20sign-in%20email`} className="text-accent">{SUPPORT_EMAIL}</a>
             ) : (
