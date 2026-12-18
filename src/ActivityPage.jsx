@@ -62,7 +62,7 @@ function ActivityPage() {
         <Link to={`/profile/${user.id}`} className="text-xs text-text-muted no-underline hover:underline">
           ← Back to profile
         </Link>
-        <h1 className="font-serif italic font-normal text-3xl mt-2 mb-1">Activity</h1>
+        <h1 className="font-serif italic font-normal text-3xl mt-2 mb-1">Following feed</h1>
         <p className="text-xs text-text-faint font-sans mt-0 mb-5">
           Everything from the {followingCount} collector{followingCount === 1 ? '' : 's'} you follow.{' '}
           <Link to="/digest" className="text-accent no-underline hover:underline">Prefer highlights? Read your Crate Digest →</Link>

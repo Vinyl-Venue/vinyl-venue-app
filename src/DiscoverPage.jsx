@@ -58,8 +58,6 @@ function DiscoverPage() {
       supabase.from('follows').select('*', { count: 'exact', head: true }).eq('follower_id', user.id),
       supabase.from('follows').select('*', { count: 'exact', head: true }).eq('following_id', user.id)
     ])
-    setCounts({ following: followingCount ?? 0, followers: followersCount ?? 0 })
-
     const { data: followingRows } = await supabase
       .from('follows')
       .select('following_id')
@@ -97,6 +95,9 @@ function DiscoverPage() {
     } else {
       setFollowerProfiles([])
     }
+
+    // Set the counts only after both lists are in, so the "Couldn't load this list" note never flashes while loading.
+    setCounts({ following: followingCount ?? 0, followers: followersCount ?? 0 })
   }
 
   async function handleSearch(event) {
@@ -240,7 +241,7 @@ function DiscoverPage() {
                     <span className="truncate">{displayNameFor(p)}</span>
                   </Link>
                 ))}
-                {followingProfiles.length === 0 && <p className="text-text-muted font-sans text-sm">{(counts.following ?? 0) === 0 ? "You're not following anyone yet." : "Couldn't load this list. Try refreshing."}</p>}
+                {counts.following != null && followingProfiles.length === 0 && <p className="text-text-muted font-sans text-sm">{(counts.following ?? 0) === 0 ? "You're not following anyone yet." : "Couldn't load this list. Try refreshing."}</p>}
               </div>
             </div>
             <div>
@@ -265,7 +266,7 @@ function DiscoverPage() {
                     </div>
                   )
                 })}
-                {followerProfiles.length === 0 && <p className="text-text-muted font-sans text-sm">{(counts.followers ?? 0) === 0 ? 'No one is following you yet.' : "Couldn't load this list. Try refreshing."}</p>}
+                {counts.followers != null && followerProfiles.length === 0 && <p className="text-text-muted font-sans text-sm">{(counts.followers ?? 0) === 0 ? 'No one is following you yet.' : "Couldn't load this list. Try refreshing."}</p>}
               </div>
             </div>
           </div>
