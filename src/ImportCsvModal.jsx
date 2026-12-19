@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import Papa from 'papaparse'
-import { FIELD_OPTIONS, guessMapping, rowToImportedAlbum } from './csvImportFields'
+import { FIELD_OPTIONS, TEMPLATE_HEADINGS, TEMPLATE_EXAMPLE, guessMapping, rowToImportedAlbum } from './csvImportFields'
 import { supabase } from './supabaseClient'
 import { pressingExtrasToRow } from './profile/profileData'
 
@@ -9,8 +9,20 @@ function ImportCsvModal({ onImport, onUpdate, onClose, onListingsCreated }) {
   const [headers, setHeaders] = useState([])
   const [mapping, setMapping] = useState({})
   const [isUpdateMode, setIsUpdateMode] = useState(false)
+  const [isTemplate, setIsTemplate] = useState(false)
   const [importing, setImporting] = useState(false)
   const [resultSummary, setResultSummary] = useState(null)
+
+  function downloadTemplate() {
+    const q = (v) => { const t = String(v ?? ''); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t }
+    const csv = '\uFEFF' + TEMPLATE_HEADINGS.join(',') + '\n' + TEMPLATE_HEADINGS.map((h) => q(TEMPLATE_EXAMPLE[h])).join(',') + '\n'
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'vinyl-venue-import-template.csv'
+    a.click()
+    URL.revokeObjectURL(url)
+  }
 
   function handleFileSelect(event) {
     const file = event.target.files[0]
@@ -44,8 +56,13 @@ function ImportCsvModal({ onImport, onUpdate, onClose, onListingsCreated }) {
     }
 
     setIsUpdateMode(false)
-    const guessedMapping = guessMapping(fields)
-    setMapping(guessedMapping)
+    // A file that uses only the standard template headings needs no matching at all.
+    const norm = (h) => String(h).toLowerCase().trim()
+    const known = new Set(TEMPLATE_HEADINGS)
+    const templateFile = fields.length > 0 && fields.every((f) => known.has(norm(f))) && fields.some((f) => norm(f) === 'artist') && fields.some((f) => norm(f) === 'title')
+    setIsTemplate(templateFile)
+    const guessedMapping = guessMapping(templateFile ? fields.map(norm) : fields)
+    setMapping(templateFile ? Object.fromEntries(fields.map((f) => [f, guessedMapping[norm(f)]]).filter(([, v]) => v)) : guessedMapping)
   }
 
   function handleMappingChange(header, field) {
@@ -128,6 +145,7 @@ function ImportCsvModal({ onImport, onUpdate, onClose, onListingsCreated }) {
     setHeaders([])
     setMapping({})
     setIsUpdateMode(false)
+    setIsTemplate(false)
     setResultSummary(null)
   }
 
@@ -183,6 +201,15 @@ function ImportCsvModal({ onImport, onUpdate, onClose, onListingsCreated }) {
               Upload a CSV — either a file exported from Vinyl Venue (to bulk-update
               condition, listing status, price, etc.) or any other CSV to add new albums.
             </p>
+            <button
+              onClick={downloadTemplate}
+              className="bg-transparent border border-border text-text px-3 py-1.5 rounded font-sans text-sm cursor-pointer mb-3"
+            >
+              Download the import template (CSV)
+            </button>
+            <p className="text-text-muted font-sans text-xs mb-3">
+              The template has one column per detail (each matrix side, style and tag has its own column) and one example row. Files that use its headings import with no matching to do.
+            </p>
             <input
               type="file"
               accept=".csv"
@@ -212,10 +239,31 @@ function ImportCsvModal({ onImport, onUpdate, onClose, onListingsCreated }) {
               Choose different file
             </button>
           </>
+        ) : isTemplate ? (
+          <>
+            <p className="text-accent font-sans text-sm mb-2">Import template recognised: {rows.length} row{rows.length === 1 ? '' : 's'}.</p>
+            <p className="text-text-muted font-sans text-sm mb-4">
+              Every column matches a Vinyl Venue field automatically. Blank cells are left blank, and each album is added without those details. Rows with a price and a listing type are also listed for sale or trade.
+            </p>
+            <button
+              onClick={handleImport}
+              disabled={importing}
+              className="w-full bg-accent text-bg border-0 px-4 py-2 rounded font-sans text-sm cursor-pointer disabled:opacity-50 mb-2"
+            >
+              {importing ? 'Importing...' : `Import ${rows.length} album${rows.length === 1 ? '' : 's'}`}
+            </button>
+            <button
+              onClick={handleChooseDifferentFile}
+              disabled={importing}
+              className="w-full bg-transparent border border-border text-text-muted px-4 py-2 rounded font-sans text-sm cursor-pointer"
+            >
+              Choose different file
+            </button>
+          </>
         ) : (
           <>
             <p className="text-text-muted font-sans text-sm mb-3">
-              Found {rows.length} rows. Match each column to a field (or skip it). Conditions are converted to M / NM / VG+ / VG / G+ / F/P, and a combined label + catalog column is split for you:
+              Found {rows.length} rows. {headers.filter((h) => mapping[h]).length} of {headers.length} columns were matched automatically. Check the rest below, and match each column to a field (or skip it). Conditions are converted to M / NM / VG+ / VG / G+ / F/P, and a combined label + catalog column is split for you:
             </p>
             <div className="my-4 max-h-80 overflow-y-auto flex flex-col gap-2">
               {headers.map((header) => (

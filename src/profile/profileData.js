@@ -30,6 +30,16 @@ export function rowToAlbum(row) {
     discogsHave: row.discogs_have,
     discogsWant: row.discogs_want,
     pressingStatus: row.pressing_status,
+    gatefold: row.gatefold,
+    mono: row.mono,
+    stereo: row.stereo,
+    reissue: row.reissue,
+    repress: row.repress,
+    speed: row.speed,
+    weight: row.weight,
+    pressingPlant: row.pressing_plant,
+    otherIdentifiers: row.other_identifiers,
+    matrixSides: row.matrix_sides,
     sleeveCondition: row.sleeve_condition,
     mediaCondition: row.media_condition,
     specialTags: row.special_tags || [],
@@ -97,14 +107,29 @@ const PRESSING_EXTRAS = [
   ['styles', 'styles'],
   ['discogsHave', 'discogs_have'],
   ['discogsWant', 'discogs_want'],
-  ['pressingStatus', 'pressing_status']
+  ['pressingStatus', 'pressing_status'],
+  ['gatefold', 'gatefold'],
+  ['mono', 'mono'],
+  ['stereo', 'stereo'],
+  ['reissue', 'reissue'],
+  ['repress', 'repress'],
+  ['speed', 'speed'],
+  ['weight', 'weight'],
+  ['pressingPlant', 'pressing_plant'],
+  ['otherIdentifiers', 'other_identifiers'],
+  ['matrixSides', 'matrix_sides']
 ]
+const BOOLEAN_EXTRAS = new Set(['gatefold', 'mono', 'stereo', 'reissue', 'repress'])
+const JSON_EXTRAS = new Set(['matrixSides'])
 const NUMERIC_EXTRAS = new Set(['pressingYear', 'discogsReleaseId', 'discogsMasterId', 'discogsHave', 'discogsWant'])
 export function pressingExtrasToRow(source) {
   const out = {}
   for (const [camel, snake] of PRESSING_EXTRAS) {
     const v = source?.[camel]
-    if (v !== undefined && v !== null && String(v).trim() !== '') out[snake] = NUMERIC_EXTRAS.has(camel) ? Number(v) : String(v).trim()
+    if (v === undefined || v === null) continue
+    if (BOOLEAN_EXTRAS.has(camel)) { if (typeof v === 'boolean') out[snake] = v; continue }
+    if (JSON_EXTRAS.has(camel)) { if (typeof v === 'object' && Object.keys(v).length > 0) out[snake] = v; continue }
+    if (String(v).trim() !== '') out[snake] = NUMERIC_EXTRAS.has(camel) ? Number(v) : String(v).trim()
   }
   return out
 }

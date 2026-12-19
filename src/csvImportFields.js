@@ -31,8 +31,42 @@ export const FIELD_OPTIONS = [
   { value: 'price', label: 'Price (list for sale)' },
   { value: 'listingType', label: 'Listing type (Fixed price / Open to trade / Trade only / Auction)' },
   { value: 'availability', label: 'Availability (TRUE = Fixed price, FALSE = Fixed price or trade)' },
-  { value: 'tradePreference', label: 'Trade wanted (what you would accept)' }
+  { value: 'tradePreference', label: 'Trade wanted (what you would accept)' },
+  { value: 'gatefold', label: 'Gatefold (TRUE or blank)' },
+  { value: 'mono', label: 'Mono (TRUE or blank)' },
+  { value: 'stereo', label: 'Stereo (TRUE or blank)' },
+  { value: 'reissue', label: 'Reissue (TRUE or blank)' },
+  { value: 'repress', label: 'Repress (TRUE or blank)' },
+  { value: 'speed', label: 'Speed (33 / 45 / 78 RPM)' },
+  { value: 'weight', label: 'Weight (e.g. 180g)' },
+  { value: 'pressingPlant', label: 'Pressing plant' },
+  ...'ABCDEFGH'.split('').map((l) => ({ value: `matrixSide${l}`, label: `Matrix / runout, side ${l}` })),
+  ...[1, 2, 3].map((n) => ({ value: `otherId${n}`, label: `Other identifier ${n} (SID code, label code...)` })),
+  { value: 'styles', label: 'Styles (separate with ;)' },
+  ...[1, 2, 3, 4].map((n) => ({ value: `style${n}`, label: `Style ${n}` })),
+  ...[1, 2, 3, 4].map((n) => ({ value: `specialTag${n}`, label: `Special tag ${n}` })),
+  { value: 'discogsReleaseId', label: 'Discogs release ID' },
+  { value: 'discogsMasterId', label: 'Discogs master ID' }
 ]
+
+// The standard Vinyl Venue import template: one column per item, in this order.
+export const TEMPLATE_HEADINGS = [
+  'artist', 'title', 'year_first_released', 'year_pressed', 'format', 'label', 'catalog_number', 'pressing_country',
+  'vinyl_color', 'gatefold', 'mono', 'stereo', 'reissue', 'repress', 'edition', 'speed', 'weight', 'pressing_plant', 'barcode',
+  ...'abcdefgh'.split('').map((l) => `matrix_side_${l}`),
+  'other_identifier_1', 'other_identifier_2', 'other_identifier_3',
+  'genre', 'subgenre', 'style_1', 'style_2', 'style_3', 'style_4',
+  'special_tag_1', 'special_tag_2', 'special_tag_3', 'special_tag_4',
+  'media_condition', 'sleeve_condition', 'copy_number', 'edition_size', 'notes', 'discogs_release_id',
+  'price', 'listing_type', 'trade_preference'
+]
+export const TEMPLATE_EXAMPLE = {
+  artist: 'Sheryl Crow', title: 'Tuesday Night Music Club', year_first_released: '1993', year_pressed: '2023', format: '2xLP', label: 'A&M Records',
+  catalog_number: 'B0033', pressing_country: 'US', vinyl_color: 'Red', gatefold: 'TRUE', stereo: 'TRUE', reissue: 'TRUE', speed: '33 1/3 RPM', weight: '180g',
+  pressing_plant: 'Pallas', barcode: '602458433111', matrix_side_a: 'ABC-1', matrix_side_b: 'ABC-2', matrix_side_c: 'ABC-3', matrix_side_d: 'ABC-4',
+  other_identifier_1: 'IFPI L123', genre: 'Rock', style_1: 'Pop Rock', special_tag_1: 'Limited Numbered Edition', media_condition: 'NM', sleeve_condition: 'VG+',
+  copy_number: '123', edition_size: '2000', notes: 'Plays quietly. Original inner sleeves included.', discogs_release_id: '1376540', price: '34.99', listing_type: 'Fixed Price'
+}
 
 // Headings are compared in lower case with spaces, dashes and underscores removed.
 const EXACT = {
@@ -53,7 +87,17 @@ const EXACT = {
   price: 'price', priceusd: 'price', askingprice: 'price', listprice: 'price',
   available: 'availability', availability: 'availability', instock: 'availability',
   listingtype: 'listingType', listas: 'listingType',
-  tradepreference: 'tradePreference', tradewanted: 'tradePreference'
+  tradepreference: 'tradePreference', tradewanted: 'tradePreference',
+  yearfirstreleased: 'year', yearpressed: 'pressingYear',
+  // Discogs collection export headings
+  'catalog#': 'catalogNumber', released: 'pressingYear', collectionmediacondition: 'mediaCondition', collectionsleevecondition: 'sleeveCondition', collectionnotes: 'notes',
+  gatefold: 'gatefold', mono: 'mono', stereo: 'stereo', reissue: 'reissue', repress: 'repress',
+  speed: 'speed', weight: 'weight', pressingplant: 'pressingPlant', pressedby: 'pressingPlant',
+  styles: 'styles', discogsreleaseid: 'discogsReleaseId', releaseid: 'discogsReleaseId', discogsmasterid: 'discogsMasterId', masterid: 'discogsMasterId',
+  ...Object.fromEntries('abcdefgh'.split('').map((l) => [`matrixside${l}`, `matrixSide${l.toUpperCase()}`])),
+  ...Object.fromEntries([1, 2, 3].map((n) => [`otheridentifier${n}`, `otherId${n}`])),
+  ...Object.fromEntries([1, 2, 3, 4].map((n) => [`style${n}`, `style${n}`])),
+  ...Object.fromEntries([1, 2, 3, 4].map((n) => [`specialtag${n}`, `specialTag${n}`]))
 }
 
 export function guessMapping(fields) {
@@ -145,6 +189,34 @@ export function genreFromTags(text) {
   return { genre: '', subgenre: '' }
 }
 
+// "2 x Vinyl, LP, Album" (Discogs wording) -> "2xLP";  plain values like "LP" or "12\"" are kept.
+export function normalizeFormat(v) {
+  const t = String(v || '').trim()
+  if (!t.includes(',') && !/^\d+\s*x\s*vinyl/i.test(t)) return t
+  const qty = (t.match(/^(\d+)\s*x\s/i) || [])[1]
+  const parts = t.split(',').map((x) => x.trim())
+  const size = parts.find((x) => ['LP', '7"', '10"', '12"', 'EP', 'CD'].includes(x)) || parts.find((x) => !/^\d+\s*x\s/i.test(x)) || t
+  return `${qty && Number(qty) > 1 ? qty + 'x' : ''}${size}`
+}
+
+const parseBool = (v) => (['true', 'yes', 'y', '1', 'x'].includes(String(v || '').trim().toLowerCase()) ? true : null)
+
+// "33", "33 1/3", "33⅓ rpm" -> "33 ⅓ RPM";  "45" -> "45 RPM";  "78" -> "78 RPM".
+export function normalizeSpeed(v) {
+  const t = String(v || '').toLowerCase()
+  if (!t.trim()) return ''
+  if (/33/.test(t)) return '33 ⅓ RPM'
+  if (/45/.test(t)) return '45 RPM'
+  if (/78/.test(t)) return '78 RPM'
+  if (/16/.test(t)) return '16 ⅔ RPM'
+  return String(v).trim()
+}
+// "180 Gram", "180g", "180 grams" -> "180g".
+export function normalizeWeight(v) {
+  const m = String(v || '').match(/(\d{2,3})\s*(g|gr|gram|grams)?\b/i)
+  return m ? `${m[1]}g` : String(v || '').trim()
+}
+
 const toInt = (v) => {
   const n = parseInt(String(v || '').replace(/[^\d]/g, ''), 10)
   return Number.isFinite(n) ? n : null
@@ -174,7 +246,16 @@ export function rowToImportedAlbum(row, mapping) {
     obi && !/^none$/i.test(obi) ? `OBI: ${obi}` : '',
     get('notes')
   ].filter(Boolean).join('. ')
-  const tags = get('specialTags').split(/[;|]/).map((t) => t.trim()).filter(Boolean)
+  const tags = [
+    ...get('specialTags').split(/[;|]/),
+    ...[1, 2, 3, 4].map((n) => get(`specialTag${n}`))
+  ].map((t) => t.trim()).filter(Boolean)
+  // One column per side; saved as a per-side record and as a readable "A: x | B: y" string.
+  const matrixSides = {}
+  for (const l of 'ABCDEFGH') { const v = get(`matrixSide${l}`); if (v) matrixSides[l] = v }
+  const matrixText = get('matrixNumber') || Object.entries(matrixSides).map(([k, v]) => `${k}: ${v}`).join(' | ')
+  const otherIds = [1, 2, 3].map((n) => get(`otherId${n}`)).filter(Boolean).join(' | ')
+  const styles = get('styles') || [1, 2, 3, 4].map((n) => get(`style${n}`)).filter(Boolean).join('; ')
   const fromTags = genreFromTags(get('tagsGenre'))
   const price = parseFloat(get('price').replace(/[^0-9.]/g, ''))
   const listingType = normalizeListingType(get('listingType')) || listingTypeFromAvailability(get('availability'))
@@ -193,11 +274,24 @@ export function rowToImportedAlbum(row, mapping) {
     catalogNumber,
     pressingCountry: get('pressingCountry'),
     pressingYear: toInt(pressingYearText),
-    format: get('format'),
+    format: normalizeFormat(get('format')),
     vinylColor: get('vinylColor'),
     edition: get('edition'),
     barcode: get('barcode'),
-    matrixNumber: get('matrixNumber'),
+    matrixNumber: matrixText,
+    matrixSides,
+    otherIdentifiers: otherIds,
+    styles,
+    gatefold: parseBool(get('gatefold')),
+    mono: parseBool(get('mono')),
+    stereo: parseBool(get('stereo')),
+    reissue: parseBool(get('reissue')),
+    repress: parseBool(get('repress')),
+    speed: normalizeSpeed(get('speed')),
+    weight: get('weight') ? normalizeWeight(get('weight')) : '',
+    pressingPlant: get('pressingPlant'),
+    discogsReleaseId: toInt(get('discogsReleaseId')),
+    discogsMasterId: toInt(get('discogsMasterId')),
     deadwax: get('deadwax'),
     mediaCondition: media.grade,
     sleeveCondition: sleeve.grade,
