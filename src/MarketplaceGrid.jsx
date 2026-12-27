@@ -2,6 +2,7 @@ import { useState } from 'react'
 import AuctionCountdown from './AuctionCountdown'
 import { WatchHeart, GradeTag } from './marketplace/AuctionSections'
 import TrustedBadge from './TrustedBadge'
+import WantButton from './WantButton'
 import { isTrustedSeller } from './sellerTrust'
 import { groupByAlbum, pressingSummary } from './marketplace/pressings'
 
@@ -111,6 +112,7 @@ function ListingTile({ group, onSelectListing, watch, dealFor }) {
               {listing.tradePreference && (
                 <p className="text-text-muted text-xs mt-1 mb-0 truncate">Wants: {listing.tradePreference}</p>
               )}
+              <WantButton listing={listing} compact className="mt-2" />
               {listing.sellerReviewCount !== undefined && (
                 <p className="text-text-faint text-xs mt-1 mb-0">
                   {listing.sellerReviewCount > 0 ? (

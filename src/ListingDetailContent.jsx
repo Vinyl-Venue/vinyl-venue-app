@@ -5,6 +5,7 @@ import ListingPhotoGallery from './ListingPhotoGallery'
 import TradeOfferModal from './TradeOfferModal'
 import AuctionCountdown from './AuctionCountdown'
 import ReportButton from './ReportButton'
+import WantButton from './WantButton'
 import PressingDetails from './marketplace/PressingDetails'
 import CopyProvenance from './history/CopyProvenance'
 import OtherPressings from './marketplace/OtherPressings'
@@ -309,6 +310,13 @@ function ListingDetailContent({ listing, currentUserId, onMarkSold, onCancelList
             <span className="font-sans text-sm text-text-muted">
               {isAuction ? (highestBid ? 'Current bid' : 'Starting bid') : listing.listingTypeLabel}
             </span>
+          </div>
+        )}
+
+        {!isOwner && (
+          <div className="mt-3 font-sans">
+            <WantButton listing={listing} />
+            <span className="text-xs text-text-faint ml-2">Adds this pressing to your Most wanted list</span>
           </div>
         )}
 
