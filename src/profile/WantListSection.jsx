@@ -1,7 +1,40 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useWantState, loadWants, findMostWanted, promoteWant, removeWant } from '../wantStore'
+import ShelfAlbumGrid from './ShelfAlbumGrid'
+import ShelfWallView from '../ShelfWallView'
+import ShelfCrateGridView from '../ShelfCrateGridView'
+import AlbumModal from '../AlbumModal'
 
 const PAGE = 20
+const PAGE_COVERS = 60
+const field = 'min-h-10 border border-border-strong bg-surface text-sm text-text px-3'
+const SORTS = [
+  ['recent', 'Recently added'],
+  ['title', 'Title A\u2013Z'],
+  ['artist', 'Artist A\u2013Z'],
+  ['year', 'Year (oldest)']
+]
+
+// A stored want-list row, shaped like a shelf album so the shelf's Crates, Grid and Wall views can draw it.
+function toAlbum(row) {
+  return {
+    id: row.id,
+    title: row.title,
+    artist: row.artist,
+    year: row.year,
+    genre: row.genre,
+    imageUrl: row.image_url,
+    label: row.label,
+    pressingCountry: row.pressing_country,
+    catalogNumber: row.catalog_number,
+    format: row.format,
+    vinylColor: row.vinyl_color,
+    pressingYear: row.pressing_year,
+    discogsReleaseId: row.discogs_release_id || null,
+    specialTags: [],
+    isInCollection: false
+  }
+}
 const PLACEHOLDER = 'https://placehold.co/120x120/E4E2DC/E4E2DC'
 
 // Your Want list: every record you have saved, with no limit and no ranking. Most Wanted (the ranked
@@ -10,7 +43,11 @@ function WantListSection({ userId, onMostWantedChanged }) {
   const { items, mostWanted, loaded } = useWantState()
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
-  const [shown, setShown] = useState(PAGE)
+  const [sort, setSort] = useState('recent')
+  const [genre, setGenre] = useState('')
+  const [view, setView] = useState('grid')
+  const [selected, setSelected] = useState(null)
+  const [shown, setShown] = useState(PAGE_COVERS)
   const [busyId, setBusyId] = useState(null)
   const [message, setMessage] = useState('')
 
@@ -18,8 +55,17 @@ function WantListSection({ userId, onMostWantedChanged }) {
   useEffect(() => { loadWants(userId, true) }, [userId])
 
   const q = search.trim().toLowerCase()
-  const filtered = q ? items.filter((i) => `${i.title} ${i.artist} ${i.label || ''}`.toLowerCase().includes(q)) : items
-  const visible = filtered.slice(0, shown)
+  const genres = useMemo(() => [...new Set(items.map((i) => i.genre).filter(Boolean))].sort(), [items])
+  const filtered = useMemo(() => {
+    let list = items.filter((i) => (!q || `${i.title} ${i.artist} ${i.label || ''} ${i.catalog_number || ''}`.toLowerCase().includes(q)) && (!genre || i.genre === genre))
+    const by = { title: (a, b) => a.title.localeCompare(b.title), artist: (a, b) => a.artist.localeCompare(b.artist), year: (a, b) => (a.pressing_year || a.year || 9999) - (b.pressing_year || b.year || 9999) }[sort]
+    if (by) list = [...list].sort(by)
+    return list
+  }, [items, q, genre, sort])
+  const limit = view === 'list' ? PAGE : PAGE_COVERS
+  const visible = filtered.slice(0, Math.max(shown, limit))
+  const albums = useMemo(() => visible.map(toAlbum), [visible])
+  function switchView(v) { setView(v); setShown(v === 'list' ? PAGE : PAGE_COVERS) }
 
   async function promote(row) {
     setBusyId(row.id); setMessage('')
@@ -47,15 +93,48 @@ function WantListSection({ userId, onMostWantedChanged }) {
       {open && (
         <div className="mt-3">
           {items.length > 0 && (
-            <input
-              value={search}
-              onChange={(e) => { setSearch(e.target.value); setShown(PAGE) }}
-              placeholder="Search your want list"
-              className="bg-surface border border-border text-text px-3 py-2 rounded text-sm w-full max-w-sm mb-3"
-            />
+            <div className="flex flex-wrap gap-3 items-center mb-3">
+              <input
+                value={search}
+                onChange={(e) => { setSearch(e.target.value); setShown(limit) }}
+                placeholder="Search title, artist, label..."
+                className={`${field} flex-1 basis-56 min-w-0 placeholder:text-text-faint`}
+              />
+              <select value={sort} onChange={(e) => setSort(e.target.value)} className={field} aria-label="Sort">
+                {SORTS.map(([v, l]) => <option key={v} value={v}>Sort: {l}</option>)}
+              </select>
+              {genres.length > 0 && (
+                <select value={genre} onChange={(e) => { setGenre(e.target.value); setShown(limit) }} className={field} aria-label="Genre">
+                  <option value="">Any genre</option>
+                  {genres.map((g) => <option key={g} value={g}>{g}</option>)}
+                </select>
+              )}
+              <div className="flex">
+                {[['crates', 'Crates'], ['grid', 'Grid'], ['wall', 'Wall'], ['list', 'List']].map(([v, l], i) => (
+                  <button
+                    key={v}
+                    onClick={() => switchView(v)}
+                    className={`min-h-10 px-3.5 text-sm cursor-pointer border ${i > 0 ? 'border-l-0' : ''} ${view === v ? 'bg-text text-bg border-text' : 'bg-surface text-text border-border-strong'}`}
+                  >
+                    {l}
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
           {message && <p className="text-[13px] text-[#d97757] m-0 mb-2">{message}</p>}
           {items.length === 0 && <p className="text-sm text-text-muted m-0">Nothing yet. Tap &ldquo;Add to want list&rdquo; on any listing in the marketplace.</p>}
+          {items.length > 0 && filtered.length === 0 && <p className="text-sm text-text-muted m-0">No records match.</p>}
+          {filtered.length > 0 && view === 'grid' && (
+            <ShelfAlbumGrid albums={albums} isOwnProfile={false} onSelect={setSelected} onCompare={null} />
+          )}
+          {filtered.length > 0 && view === 'wall' && (
+            <ShelfWallView albums={albums} onSelectAlbum={setSelected} isOwnProfile={false} />
+          )}
+          {filtered.length > 0 && view === 'crates' && (
+            <ShelfCrateGridView albums={albums} onSelectAlbum={setSelected} />
+          )}
+          {view === 'list' && (
           <div className="flex flex-col">
             {visible.map((row) => {
               const mw = findMostWanted(mostWanted, row)
@@ -94,13 +173,15 @@ function WantListSection({ userId, onMostWantedChanged }) {
               )
             })}
           </div>
-          {filtered.length > shown && (
-            <button onClick={() => setShown(shown + PAGE)} className="mt-3 bg-transparent border border-border text-text-muted text-sm px-3 py-1.5 rounded cursor-pointer hover:border-accent hover:text-accent">
-              Show more ({filtered.length - shown} left)
+          )}
+          {filtered.length > visible.length && (
+            <button onClick={() => setShown(visible.length + limit)} className="mt-3 bg-transparent border border-border text-text-muted text-sm px-3 py-1.5 rounded cursor-pointer hover:border-accent hover:text-accent">
+              Show more ({filtered.length - visible.length} left)
             </button>
           )}
         </div>
       )}
+      {selected && <AlbumModal album={selected} onClose={() => setSelected(null)} />}
     </div>
   )
 }
