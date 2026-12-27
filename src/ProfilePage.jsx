@@ -37,7 +37,7 @@ import ComparisonPanel from './profile/ComparisonPanel'
 import ShelfStats from './profile/ShelfStats'
 import NowSpinningStrip from './profile/NowSpinningStrip'
 import MostWantedBoard from './profile/MostWantedBoard'
-import WantListSection from './profile/WantListSection'
+import WantListCard from './profile/WantListCard'
 import MiniCratesPreview from './profile/MiniCratesPreview'
 import ShelfToolbar from './profile/ShelfToolbar'
 import ShelfAlbumGrid from './profile/ShelfAlbumGrid'
@@ -932,7 +932,7 @@ function ProfilePage() {
           />
         </div>
 
-        {isOwnProfile && <WantListSection userId={user.id} onMostWantedChanged={wishlist.loadOwnWishlist} />}
+        {isOwnProfile && <WantListCard userId={user.id} />}
 
         <div id="shelf" className="flex-1 basis-[560px] min-w-0 flex flex-col gap-6 scroll-mt-4">
           {isOwnProfile && (

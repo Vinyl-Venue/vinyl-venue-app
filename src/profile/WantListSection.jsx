@@ -39,9 +39,10 @@ const PLACEHOLDER = 'https://placehold.co/120x120/E4E2DC/E4E2DC'
 
 // Your Want list: every record you have saved, with no limit and no ranking. Most Wanted (the ranked
 // top 25) is a subset of it. Own profile only.
-function WantListSection({ userId, onMostWantedChanged }) {
+function WantListSection({ userId, onMostWantedChanged, alwaysOpen = false }) {
   const { items, mostWanted, loaded } = useWantState()
-  const [open, setOpen] = useState(false)
+  const [openState, setOpen] = useState(false)
+  const open = alwaysOpen || openState
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState('recent')
   const [genre, setGenre] = useState('')
@@ -82,11 +83,13 @@ function WantListSection({ userId, onMostWantedChanged }) {
   }
 
   return (
-    <div className="basis-full min-w-0 border-b border-border pb-6 font-sans">
+    <div className={`basis-full min-w-0 font-sans ${alwaysOpen ? '' : 'border-b border-border pb-6'}`}>
       <div className="flex items-baseline gap-3 flex-wrap">
-        <h2 className="m-0 font-serif italic font-normal text-[28px] leading-tight">Want list</h2>
+        {alwaysOpen
+          ? <h1 className="m-0 font-serif italic font-normal text-3xl leading-tight">Want list</h1>
+          : <h2 className="m-0 font-serif italic font-normal text-[28px] leading-tight">Want list</h2>}
         <span className="text-[13px] text-text-muted">{loaded ? `${items.length} record${items.length === 1 ? '' : 's'}` : 'Loading...'} &middot; only you can see this</span>
-        <button onClick={() => setOpen(!open)} className="text-accent bg-transparent border-0 p-0 cursor-pointer text-[13px]">{open ? 'Hide' : 'Show'}</button>
+        {!alwaysOpen && <button onClick={() => setOpen(!openState)} className="text-accent bg-transparent border-0 p-0 cursor-pointer text-[13px]">{openState ? 'Hide' : 'Show'}</button>}
       </div>
       <p className="text-xs text-text-muted mt-1 mb-0">Everything you save with &ldquo;Add to want list&rdquo; lands here, plus everything on Most Wanted. Star your favourites to rank them on Most Wanted (top 25).</p>
 

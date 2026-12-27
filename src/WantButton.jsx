@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useAuth } from './AuthContext'
 import { useWantState, loadWants, findWant, addWant, removeWant } from './wantStore'
 
@@ -42,6 +43,7 @@ function WantButton({ listing, compact = false, className = '' }) {
       >
         {busy ? '...' : label}
       </button>
+      {wanted && !compact && <Link to="/want-list" className="ml-3 text-xs text-accent no-underline hover:underline">View want list</Link>}
       {error && <span className="block text-[11px] text-[#d97757] mt-1">{error}</span>}
     </span>
   )

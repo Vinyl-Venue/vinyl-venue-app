@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from './supabaseClient'
 import { avatarPlaceholder, displayNameFor } from './utils'
+import { useWantState, loadWants } from './wantStore'
 
 // One place for everything about *you* as an account: your profile, settings,
 // the people-you-follow feed, events, legal pages and sign out. Works at every
@@ -10,6 +11,8 @@ function AccountMenu({ user, profile }) {
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
   const navigate = useNavigate()
+  const { items: wantItems, loaded: wantLoaded } = useWantState()
+  useEffect(() => { if (user?.id) loadWants(user.id) }, [user?.id])
 
   useEffect(() => {
     if (!open) return
@@ -58,6 +61,9 @@ function AccountMenu({ user, profile }) {
             <div className="font-sans text-xs text-text-muted truncate">{user.email}</div>
           </div>
           <Link to={`/profile/${user.id}`} className={itemClass} onClick={() => setOpen(false)}>My profile</Link>
+          <Link to="/want-list" className={itemClass} onClick={() => setOpen(false)}>
+            Want list{wantLoaded && wantItems.length > 0 ? <span className="text-text-muted"> ({wantItems.length})</span> : null}
+          </Link>
           <Link to="/activity" className={itemClass} onClick={() => setOpen(false)}>Following feed</Link>
           <Link to="/events" className={itemClass} onClick={() => setOpen(false)}>Events</Link>
           <Link to="/settings" className={itemClass} onClick={() => setOpen(false)}>Account settings</Link>
