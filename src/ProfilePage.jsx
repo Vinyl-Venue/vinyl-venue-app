@@ -67,6 +67,32 @@ async function deleteAlbumRows(albumId, cancelListing) {
   return error ? { ok: false, error: error.message } : { ok: true }
 }
 
+// Deletes many albums in a few requests (100 at a time) instead of one album at a time, so a
+// large delete finishes in seconds. Returns the ids that were NOT deleted and the reason.
+async function deleteAlbumsBatch(albumIds, cancelListing) {
+  const failed = []
+  for (let i = 0; i < albumIds.length; i += 100) {
+    const chunk = albumIds.slice(i, i + 100)
+    const { data: open, error: listingError } = await supabase.from('listings').select('album_id').in('album_id', chunk).eq('status', 'active')
+    if (listingError) { chunk.forEach((id) => failed.push({ id, error: 'Could not check for listings.' })); continue }
+    let deletable = chunk
+    if ((open || []).length > 0) {
+      if (cancelListing) {
+        const { error: cancelError } = await supabase.from('listings').update({ status: 'cancelled' }).in('album_id', chunk).eq('status', 'active')
+        if (cancelError) { chunk.forEach((id) => failed.push({ id, error: 'Could not cancel listings.' })); continue }
+      } else {
+        const listed = new Set(open.map((r) => r.album_id))
+        listed.forEach((id) => failed.push({ id, error: 'This album has an active listing.' }))
+        deletable = chunk.filter((id) => !listed.has(id))
+      }
+    }
+    if (deletable.length === 0) continue
+    const { error } = await supabase.from('albums').delete().in('id', deletable)
+    if (error) deletable.forEach((id) => failed.push({ id, error: error.message }))
+  }
+  return failed
+}
+
 function ProfilePage() {
   const { userId } = useParams()
   const { user } = useAuth()
@@ -119,7 +145,16 @@ function ProfilePage() {
   useEffect(() => () => {
     // Leaving the page makes the delete final straight away.
     const p = pendingRef.current
-    if (p) { clearTimeout(p.timer); pendingRef.current = null; p.items.forEach((it) => deleteAlbumRows(it.album.id, p.cancelListing)) }
+    if (p) { clearTimeout(p.timer); pendingRef.current = null; deleteAlbumsBatch(p.items.map((it) => it.album.id), p.cancelListing) }
+  }, [])
+  // Closing or reloading the tab right after a delete also makes it final (keepalive-free best effort).
+  useEffect(() => {
+    function flush() {
+      const p = pendingRef.current
+      if (p) { clearTimeout(p.timer); pendingRef.current = null; deleteAlbumsBatch(p.items.map((it) => it.album.id), p.cancelListing) }
+    }
+    window.addEventListener('pagehide', flush)
+    return () => window.removeEventListener('pagehide', flush)
   }, [])
   const [followingCount, setFollowingCount] = useState(0)
   const [followersCount, setFollowersCount] = useState(0)
@@ -402,13 +437,13 @@ function ProfilePage() {
     clearTimeout(p.timer)
     pendingRef.current = null
     setPendingDelete(null)
-    const failed = []
-    for (const it of p.items) {
-      const result = await deleteAlbumRows(it.album.id, p.cancelListing)
-      if (!result.ok) { console.error('Error deleting album:', result.error); failed.push({ it, error: result.error }) }
-    }
+    const errs = await deleteAlbumsBatch(p.items.map((it) => it.album.id), p.cancelListing)
+    const errById = new Map(errs.map((e) => [e.id, e.error]))
+    const failed = p.items.filter((it) => errById.has(it.album.id)).map((it) => ({ it, error: errById.get(it.album.id) }))
     if (failed.length) {
-      window.alert(`Could not delete ${failed.map((x) => `"${x.it.album.title}"`).join(', ')}: ${failed[0].error} ${failed.length === 1 ? 'It has' : 'They have'} been put back on your shelf.`)
+      console.error('Error deleting albums:', failed[0].error)
+      const names = failed.length > 5 ? `${failed.length} albums` : failed.map((x) => `"${x.it.album.title}"`).join(', ')
+      window.alert(`Could not delete ${names}: ${failed[0].error} ${failed.length === 1 ? 'It has' : 'They have'} been put back on your shelf.`)
       setAlbums((cur) => {
         const next = [...cur]
         failed.forEach(({ it }) => {
