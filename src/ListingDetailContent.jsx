@@ -316,7 +316,7 @@ function ListingDetailContent({ listing, currentUserId, onMarkSold, onCancelList
         {!isOwner && (
           <div className="mt-3 font-sans">
             <WantButton listing={listing} />
-            <span className="text-xs text-text-faint ml-2">Adds this pressing to your Most wanted list</span>
+            <span className="text-xs text-text-faint ml-2">Saved to the want list on your profile</span>
           </div>
         )}
 

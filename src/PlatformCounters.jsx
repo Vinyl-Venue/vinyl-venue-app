@@ -9,7 +9,7 @@ const STATS = [
   { key: 'collectors', label: 'Collectors', weekKey: 'collectors_7d' },
   { key: 'records', label: 'Records', weekKey: 'records_7d' },
   { key: 'listings', label: 'For sale or trade' },
-  { key: 'wanted', label: 'On wishlists' }
+  { key: 'wanted', label: 'On want lists' }
 ]
 
 function PlatformCounters({ className = '' }) {
