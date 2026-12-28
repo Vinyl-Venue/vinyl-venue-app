@@ -54,7 +54,7 @@ function MobileSearch() {
     navigate(`/search?q=${encodeURIComponent(trimmed)}`)
   }
 
-  const groups = ['Listings', 'On shelves', 'People']
+  const groups = ['Browse', 'Listings', 'On shelves', 'People']
 
   return (
     <>
@@ -112,11 +112,15 @@ function MobileSearch() {
                       onClick={() => go(it.to)}
                       className="w-full flex items-center gap-3 px-4 py-3 border-0 bg-transparent text-left cursor-pointer"
                     >
-                      <img
+                      {it.square ? (
+                        <span className="w-8 h-8 flex-shrink-0 rounded bg-surface border border-border flex items-center justify-center text-text-faint text-xs" aria-hidden="true">→</span>
+                      ) : (
+                        <img
                         src={it.image || avatarPlaceholder(40)}
                         alt=""
                         className={`w-10 h-10 object-cover flex-shrink-0 ${it.round ? 'rounded-full' : 'rounded'}`}
                       />
+                      )}
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm text-text truncate">{it.title}</span>
                         <span className="block text-xs text-text-muted truncate">{it.sub}</span>

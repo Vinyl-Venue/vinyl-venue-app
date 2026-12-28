@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from './supabaseClient'
 import { avatarPlaceholder } from './utils'
+import { browseMatches } from './discogsVocab'
 
 // Same sanitising rules as the full results page: characters that are
 // special inside a PostgREST filter string are stripped so a search
@@ -62,6 +63,12 @@ export default function useSearchSuggestions(query, user) {
       if (myRequest !== requestId.current) return
 
       const next = []
+      for (const b of browseMatches(trimmed)) {
+        next.push({
+          key: `b${b.kind}${b.v}`, group: 'Browse', image: null, square: true,
+          title: b.v, sub: b.kind, to: `/search?q=${encodeURIComponent(b.q || b.v)}`
+        })
+      }
       for (const l of listingsRes.data || []) {
         next.push({
           key: `l${l.id}`, group: 'Listings', image: l.image_url,

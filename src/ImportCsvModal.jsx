@@ -11,6 +11,7 @@ function ImportCsvModal({ onImport, onUpdate, onClose, onListingsCreated }) {
   const [isUpdateMode, setIsUpdateMode] = useState(false)
   const [isTemplate, setIsTemplate] = useState(false)
   const [importing, setImporting] = useState(false)
+  const [progress, setProgress] = useState('')
   const [resultSummary, setResultSummary] = useState(null)
 
   function downloadTemplate() {
@@ -77,7 +78,8 @@ function ImportCsvModal({ onImport, onUpdate, onClose, onListingsCreated }) {
       .filter((album) => album.title && album.artist)
     const albumsToImport = parsed
 
-    const inserted = await onImport(albumsToImport)
+    const inserted = await onImport(albumsToImport, (done, total) => setProgress(`Saving albums ${done.toLocaleString()} of ${total.toLocaleString()}...`))
+    const importError = inserted?.error || ''
 
     // Rows with a price and a listing type are put up for sale straight after the albums are added.
     // The albums come back in the order they were sent, so each listing is matched by position.
@@ -116,20 +118,25 @@ function ImportCsvModal({ onImport, onUpdate, onClose, onListingsCreated }) {
         ...(item.deadwax ? { deadwax: item.deadwax } : {})
       })
     })
-    if (listingRows.length > 0) {
-      const { error } = await supabase.from('listings').insert(listingRows)
-      if (error) listError = error.message
-      else listed = listingRows.length
+    // Listings are also created 200 at a time, for the same reason as the albums.
+    for (let i = 0; i < listingRows.length; i += 200) {
+      setProgress(`Creating listings ${Math.min(i + 200, listingRows.length).toLocaleString()} of ${listingRows.length.toLocaleString()}...`)
+      const { error } = await supabase.from('listings').insert(listingRows.slice(i, i + 200))
+      if (error) { listError = error.message; break }
+      listed += Math.min(200, listingRows.length - i)
     }
     if (listed > 0 && onListingsCreated) await onListingsCreated()
 
     setResultSummary({
       type: 'import',
-      count: albumsToImport.length,
+      count: inserted?.length ?? 0,
+      total: albumsToImport.length,
+      importError,
       listed,
       noPrice: parsed.filter((p) => p.listingSkipped).length,
       listError
     })
+    setProgress('')
     setImporting(false)
   }
 
@@ -164,10 +171,23 @@ function ImportCsvModal({ onImport, onUpdate, onClose, onListingsCreated }) {
         {resultSummary !== null ? (
           <div className="font-sans text-sm text-center">
             {resultSummary.type === 'import' ? (
-              <p className="text-accent">
-                Imported {resultSummary.count} album{resultSummary.count === 1 ? '' : 's'}!
-                {resultSummary.listed > 0 && ` ${resultSummary.listed} listed for sale or trade.`}
-              </p>
+              resultSummary.importError || resultSummary.count < resultSummary.total ? (
+                <>
+                  <p className="text-[#d97757] mb-1">
+                    Only {resultSummary.count.toLocaleString()} of {resultSummary.total.toLocaleString()} albums could be saved.
+                    {resultSummary.importError && ` The database said: ${resultSummary.importError}`}
+                  </p>
+                  <p className="text-text-muted mb-1">
+                    The first {resultSummary.count.toLocaleString()} rows of the file are on your shelf. To finish, remove those rows from the file and import it again.
+                    {resultSummary.listed > 0 && ` ${resultSummary.listed.toLocaleString()} listed for sale or trade.`}
+                  </p>
+                </>
+              ) : (
+                <p className="text-accent">
+                  Imported {resultSummary.count.toLocaleString()} album{resultSummary.count === 1 ? '' : 's'}!
+                  {resultSummary.listed > 0 && ` ${resultSummary.listed.toLocaleString()} listed for sale or trade.`}
+                </p>
+              )
             ) : null}
             {resultSummary.type === 'import' && resultSummary.noPrice > 0 && (
               <p className="text-[#d97757] mb-1">{resultSummary.noPrice} row{resultSummary.noPrice === 1 ? '' : 's'} had a listing type but no valid price, so {resultSummary.noPrice === 1 ? 'it was' : 'they were'} added to the shelf without a listing.</p>
@@ -250,7 +270,7 @@ function ImportCsvModal({ onImport, onUpdate, onClose, onListingsCreated }) {
               disabled={importing}
               className="w-full bg-accent text-bg border-0 px-4 py-2 rounded font-sans text-sm cursor-pointer disabled:opacity-50 mb-2"
             >
-              {importing ? 'Importing...' : `Import ${rows.length} album${rows.length === 1 ? '' : 's'}`}
+              {importing ? (progress || 'Importing...') : `Import ${rows.length} album${rows.length === 1 ? '' : 's'}`}
             </button>
             <button
               onClick={handleChooseDifferentFile}
@@ -289,7 +309,7 @@ function ImportCsvModal({ onImport, onUpdate, onClose, onListingsCreated }) {
               disabled={!isTitleMapped || !isArtistMapped || importing}
               className="w-full bg-accent text-bg border-0 px-4 py-2 rounded font-sans text-sm cursor-pointer disabled:opacity-50"
             >
-              {importing ? 'Importing...' : `Import ${rows.length} albums`}
+              {importing ? (progress || 'Importing...') : `Import ${rows.length} albums`}
             </button>
           </>
         )}

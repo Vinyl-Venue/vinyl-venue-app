@@ -1,4 +1,5 @@
 import { supabase } from '../supabaseClient'
+import { fetchAllRows } from '../utils'
 
 export function rowToAlbum(row) {
   return {
@@ -60,11 +61,14 @@ export function rowToAlbum(row) {
 // active listings are fetched, so a sold or cancelled listing leaves the
 // album looking like a plain collection item.
 export async function attachListingStatus(albumsList, ownerId) {
-  const { data: listingRows, error } = await supabase
+  // Paged: a shelf with more than 1,000 active listings was cut off at 1,000 by the API.
+  const { data: listingRows, error } = await fetchAllRows((from, to) => supabase
     .from('listings')
     .select('id, album_id, listing_type, price, trade_preference, starts_at, ends_at')
     .eq('user_id', ownerId)
     .eq('status', 'active')
+    .order('id')
+    .range(from, to))
 
   if (error) {
     console.error('Error loading listing status:', error.message)

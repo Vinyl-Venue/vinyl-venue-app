@@ -80,14 +80,14 @@ function SearchResultsPage() {
           .eq('status', 'active')
           .limit(20),
         terms,
-        ['title', 'artist']
+        ['title', 'artist', 'label', 'genre', 'pressing_country', 'vinyl_color']
       ),
       // Albums are only readable for your own shelf and shelves you
       // follow (RLS), so this never reaches into a stranger's collection.
       matchAllTerms(
         supabase.from('albums').select('id, title, artist, image_url, user_id').limit(30),
         terms,
-        ['title', 'artist']
+        ['title', 'artist', 'label', 'genre', 'pressing_country', 'vinyl_color']
       )
     ])
 

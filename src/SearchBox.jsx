@@ -78,7 +78,7 @@ function SearchBox() {
   }
 
   const showPanel = open && trimmed.length >= 2
-  const groups = ['Listings', 'On shelves', 'People']
+  const groups = ['Browse', 'Listings', 'On shelves', 'People']
 
   return (
     <form onSubmit={onSubmit} className="hidden lg:block relative flex-1 max-w-xs" ref={wrapRef} role="search">
@@ -120,11 +120,15 @@ function SearchBox() {
                       onClick={() => go(it.to)}
                       className={`w-full flex items-center gap-3 px-3 py-2 border-0 text-left cursor-pointer ${active === idx ? 'bg-surface' : 'bg-transparent'}`}
                     >
-                      <img
+                      {it.square ? (
+                        <span className="w-8 h-8 flex-shrink-0 rounded bg-surface border border-border flex items-center justify-center text-text-faint text-xs" aria-hidden="true">→</span>
+                      ) : (
+                        <img
                         src={it.image || avatarPlaceholder(32)}
                         alt=""
                         className={`w-8 h-8 object-cover flex-shrink-0 ${it.round ? 'rounded-full' : 'rounded'}`}
                       />
+                      )}
                       <span className="min-w-0 flex-1">
                         <span className="block text-xs text-text truncate">{it.title}</span>
                         <span className="block text-[11px] text-text-muted truncate">{it.sub}</span>

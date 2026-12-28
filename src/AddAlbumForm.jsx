@@ -9,6 +9,7 @@ import { logIdentification, newIdentificationSession, summarizeRead } from './id
 import { clearLabelPhotos } from './readRunout'
 import SelectedPressingPreview from './marketplace/SelectedPressingPreview'
 import SelectWithCustom from './SelectWithCustom'
+import { withVocab, VOCAB_LABELS, VOCAB_COUNTRIES, VOCAB_COLOURS } from './discogsVocab'
 import SpecialTagsInput from './SpecialTagsInput'
 import RunoutPhotoButton from './marketplace/RunoutPhotoButton'
 import { supabase } from './supabaseClient'
@@ -1145,13 +1146,13 @@ function AddAlbumForm({
           placeholder="Label"
           value={label}
           onChange={setLabel}
-          suggestions={albumLabels.length ? albumLabels : existingLabels}
+          suggestions={albumLabels.length ? albumLabels : withVocab(existingLabels, VOCAB_LABELS)}
         />
         <AutocompleteInput
           placeholder="Pressing country"
           value={pressingCountry}
           onChange={setPressingCountry}
-          suggestions={albumCountries.length ? albumCountries : existingPressingCountries}
+          suggestions={albumCountries.length ? albumCountries : withVocab(existingPressingCountries, VOCAB_COUNTRIES)}
         />
         {/* Matrix number and deadwax / runout are the same etching, so there is one box; both are saved. */}
         <input
@@ -1168,7 +1169,7 @@ function AddAlbumForm({
           <option value="">Format</option>
           {['LP, 12"', '2xLP', '3xLP+', 'EP, 12"', 'Single, 7"', 'Single, 12"', '10"', 'Box set', 'Picture disc', 'Other'].map((f) => <option key={f} value={f}>{f}</option>)}
         </select>
-        <input type="text" placeholder="Vinyl color (e.g. Blue, Black)" value={vinylColor} onChange={(event) => setVinylColor(event.target.value)} className={inputClass} />
+        <AutocompleteInput placeholder="Vinyl color (e.g. Blue, Black)" value={vinylColor} onChange={setVinylColor} suggestions={VOCAB_COLOURS} />
         <input type="text" placeholder="Edition (e.g. First press, 180g, Limited)" value={edition} onChange={(event) => setEdition(event.target.value)} className={inputClass} />
         <input type="number" placeholder="Pressing year" value={pressingYear} onChange={(event) => setPressingYear(event.target.value)} className={`${inputClass} w-32`} />
         <input type="text" placeholder="Barcode" value={barcode} onChange={(event) => setBarcode(event.target.value)} className={inputClass} />

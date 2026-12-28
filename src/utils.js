@@ -193,6 +193,19 @@ export async function attachHighestBids(listingsArr) {
   )
 }
 
+// The API returns at most 1,000 rows per request, so a long list is read page by page.
+// makePage(from, to) must return a query already ordered by something unique, ending in .range(from, to).
+export async function fetchAllRows(makePage, pageSize = 1000) {
+  const all = []
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await makePage(from, from + pageSize - 1)
+    if (error) return { data: null, error }
+    all.push(...(data || []))
+    if (!data || data.length < pageSize) break
+  }
+  return { data: all, error: null }
+}
+
 // ---------- Rarity ----------
 
 // Attaches precomputed rarity rank/breakdown to a list of albums, matched by
@@ -200,18 +213,21 @@ export async function attachHighestBids(listingsArr) {
 export async function attachRarity(albums) {
   if (albums.length === 0) return albums
 
-  const keys = albums.map((a) => matchKey(a.title, a.artist))
-  const { data, error } = await supabase
-    .from('rarity_scores')
-    .select('*')
-    .in('composite_key', keys)
-
-  if (error) {
-    console.error('Error fetching rarity scores:', error.message)
-    return albums
+  // One request per ~150 albums: a single request with thousands of keys is too long for the API
+  // (and answers are capped at 1,000 rows), which silently dropped the rarity ranks on big shelves.
+  const keys = [...new Set(albums.map((a) => matchKey(a.title, a.artist)))]
+  const chunks = []
+  for (let i = 0; i < keys.length; i += 150) chunks.push(keys.slice(i, i + 150))
+  const data = []
+  for (let i = 0; i < chunks.length; i += 5) {
+    const wave = await Promise.all(chunks.slice(i, i + 5).map((chunk) => supabase.from('rarity_scores').select('*').in('composite_key', chunk)))
+    for (const res of wave) {
+      if (res.error) console.error('Error fetching rarity scores:', res.error.message)
+      else data.push(...(res.data || []))
+    }
   }
 
-  const byKey = new Map((data || []).map((r) => [r.composite_key, r]))
+  const byKey = new Map(data.map((r) => [r.composite_key, r]))
 
   return albums.map((album) => {
     const r = byKey.get(matchKey(album.title, album.artist))

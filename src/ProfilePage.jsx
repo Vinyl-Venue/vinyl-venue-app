@@ -20,7 +20,7 @@ import ActivityStrip from './ActivityStrip'
 import { supabase } from './supabaseClient'
 import { acquisitionToEvent, hasAcquisition } from './history/eventData'
 import { useAuth } from './AuthContext'
-import { attachRarity, displayNameFor, fuzzyMatchKey, matchKey } from './utils'
+import { attachRarity, displayNameFor, fetchAllRows, fuzzyMatchKey, matchKey } from './utils'
 import {
   rowToAlbum, albumToRow, attachListingStatus, countByField, uploadAlbumCover, wishlistItemToRow
 } from './profile/profileData'
@@ -292,11 +292,15 @@ function ProfilePage() {
   }
 
   async function fetchAlbums() {
-    const { data, error } = await supabase
+    // Read in pages of 1,000: the API never returns more than that in one request, so a bigger
+    // shelf used to be cut off at its newest 1,000 albums.
+    const { data, error } = await fetchAllRows((from, to) => supabase
       .from('albums')
       .select('*')
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(from, to))
 
     if (error) {
       console.error('Error loading albums:', error.message)
@@ -543,7 +547,7 @@ function ProfilePage() {
     setBulkResult({ message: `Listed ${count} album${count === 1 ? '' : 's'} for sale`, listingUndo: listingIds })
   }
 
-  async function handleImportAlbums(albumsToImport) {
+  async function handleImportAlbums(albumsToImport, onProgress) {
     // imageUrl falls back to '' only when absent — CSV import never
     // supplies one, so this preserves that exact behavior, while Scan
     // Crate's Discogs-enriched cover art now survives the import instead
@@ -553,20 +557,36 @@ function ProfilePage() {
       user_id: user.id
     }))
 
-    const { data, error } = await supabase.from('albums').insert(rowsToInsert).select()
-
-    if (error) {
-      console.error('Error importing albums:', error.message)
-      return []
+    // Saved 200 at a time: every new album fires database checks (rarity, milestones, wishlist matches),
+    // so one huge insert ran past the database's time limit and saved nothing.
+    const CHUNK = 200
+    const inserted = []
+    let failure = ''
+    for (let i = 0; i < rowsToInsert.length; i += CHUNK) {
+      const part = rowsToInsert.slice(i, i + CHUNK)
+      let res = await supabase.from('albums').insert(part).select()
+      if (res.error) {
+        await new Promise((r) => setTimeout(r, 1500))
+        res = await supabase.from('albums').insert(part).select() // one retry for a one-off timeout
+      }
+      if (res.error) {
+        console.error('Error importing albums:', res.error.message)
+        failure = res.error.message
+        break
+      }
+      inserted.push(...res.data)
+      if (onProgress) onProgress(inserted.length, rowsToInsert.length)
     }
 
     fetchAlbums()
-    // Returned in insert order — Postgres preserves row order for a
-    // single multi-row INSERT ... RETURNING, which Scan Crate relies on
-    // to match each inserted album back to its listing details by
-    // position, since neither title nor id exists on the client side
-    // until after this insert completes.
-    return data.map(rowToAlbum)
+    // Returned in insert order — each chunk is one multi-row INSERT ... RETURNING and the chunks run
+    // one after another, so Scan Crate and the CSV import can match each inserted album back to its
+    // listing details by position, since neither title nor id exists on the client side until after
+    // the insert completes. On a failure the albums saved so far are returned, with the message on .error.
+    const result = inserted.map(rowToAlbum)
+    result.error = failure
+    result.attempted = rowsToInsert.length
+    return result
   }
 
   async function handleExportShelf() {
