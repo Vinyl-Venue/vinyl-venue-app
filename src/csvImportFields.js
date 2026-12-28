@@ -291,6 +291,8 @@ export function rowToImportedAlbum(row, mapping) {
     weight: get('weight') ? normalizeWeight(get('weight')) : '',
     pressingPlant: get('pressingPlant'),
     discogsReleaseId: toInt(get('discogsReleaseId')),
+    // A row that carries a Discogs release ID is already matched to that exact release.
+    pressingStatus: toInt(get('discogsReleaseId')) ? 'confirmed' : '',
     discogsMasterId: toInt(get('discogsMasterId')),
     deadwax: get('deadwax'),
     mediaCondition: media.grade,

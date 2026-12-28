@@ -377,7 +377,8 @@ function ProfilePage() {
 
     if (error) {
       console.error('Error updating album:', error.message)
-      return
+      // Returning the failure keeps the form open with everything typed; before, the form cleared itself as if the save worked.
+      return { ok: false, error: /timeout/i.test(error.message) ? 'The database took too long to save this. Nothing was lost; press Save changes again.' : `Could not save: ${error.message}` }
     }
 
     const updatedRow = rowToAlbum(data[0])

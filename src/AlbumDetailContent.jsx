@@ -154,6 +154,25 @@ function AlbumDetailContent({ album, onClose, isOwnAlbum = false, onIdentify = n
     setEditingCondition(false)
   }
 
+  // Albums that came in with a Discogs release ID (CSV import) have no track list yet: fetch it the first
+  // time the album is opened and keep it, so it only has to be loaded once.
+  useEffect(() => {
+    if ((localTracklist && localTracklist.length > 0) || !album.discogsReleaseId) return undefined
+    let cancelled = false
+    ;(async () => {
+      const { release } = await discogsFetchRelease(album.discogsReleaseId)
+      if (cancelled || !release || !release.tracklist || release.tracklist.length === 0) return
+      setLocalTracklist(release.tracklist)
+      if (release.credits && release.credits.length > 0) setLocalCredits(release.credits)
+      if (isOwnAlbum) {
+        const { error: saveError } = await supabase.from('albums').update({ tracklist: release.tracklist, credits: release.credits || null }).eq('id', album.id)
+        if (saveError) console.error('Could not keep the fetched track list:', saveError.message)
+      }
+    })()
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [album.id, album.discogsReleaseId])
+
   async function handleSavePhotoTracklist(tracks) {
     const { error: updateError } = await supabase.from('albums').update({ tracklist: tracks }).eq('id', album.id)
     if (updateError) {
