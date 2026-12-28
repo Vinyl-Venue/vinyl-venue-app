@@ -4,6 +4,23 @@ import { isExpired, daysLeft } from './useWantRequests'
 
 const GRADES = ['M', 'NM', 'VG+', 'VG', 'G+', 'G']
 
+// What makes a pressing rare or sought after. Countries are matched loosely (Japan = Japanese = JP).
+const COUNTRY_CHOICES = ['Japan', 'US', 'UK', 'Europe', 'Germany', 'Canada', 'Australia', 'France']
+const EDITION_CHOICES = [
+  'First Pressing',
+  'Half-Speed Mastered',
+  'Mobile Fidelity Sound Lab (MFSL) Original Master Recording',
+  'Audiophile / Reissue Series',
+  'Colored Vinyl',
+  'Limited Numbered Edition',
+  'Test Pressing',
+  'Promo / White Label',
+  'Quadraphonic',
+  'Picture Disc',
+  'Anniversary Edition'
+]
+const shortTag = (t) => (t.startsWith('Mobile Fidelity') ? 'Mobile Fidelity (MFSL)' : t)
+
 const money = (n) => `$${Number(n).toFixed(2)}`
 
 // Set, edit, pause or remove the standing request on one Most Wanted item, and see the copies
@@ -15,11 +32,22 @@ function RequestEditor({ item, request, matches, onSave, onRemove, onPause, onDi
   const [minSleeve, setMinSleeve] = useState(request?.min_sleeve || '')
   const [scope, setScope] = useState(request?.scope || 'any')
   const [discogsReleaseId, setDiscogsReleaseId] = useState(request?.discogs_release_id ? String(request.discogs_release_id) : '')
+  const [wantCountries, setWantCountries] = useState(request?.want_countries || [])
+  const [wantTags, setWantTags] = useState(request?.want_tags || [])
+  const [otherCountry, setOtherCountry] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
   const savedDetail = [item.label, item.pressingCountry, item.matrixNumber].filter(Boolean)
-  const pressingHasNothing = scope === 'pressing' && !discogsReleaseId && savedDetail.length === 0
+  const traitCount = wantCountries.length + wantTags.length
+  const pressingHasNothing = scope === 'pressing' && !discogsReleaseId && traitCount === 0 && savedDetail.length === 0
+  const toggle = (list, setList, v) => setList(list.some((x) => x.toLowerCase() === v.toLowerCase()) ? list.filter((x) => x.toLowerCase() !== v.toLowerCase()) : [...list, v])
+  function addOtherCountry() {
+    const v = otherCountry.replace(/\s+/g, ' ').trim().slice(0, 40)
+    if (v && !wantCountries.some((x) => x.toLowerCase() === v.toLowerCase())) setWantCountries([...wantCountries, v])
+    setOtherCountry('')
+  }
+  const chip = (on) => `text-xs px-2.5 py-1 rounded-full border cursor-pointer ${on ? 'bg-text text-bg border-text' : 'bg-bg text-text-muted border-border hover:border-accent'}`
 
   async function handleSave() {
     const value = Number(maxPrice)
@@ -28,12 +56,12 @@ function RequestEditor({ item, request, matches, onSave, onRemove, onPause, onDi
       return
     }
     if (pressingHasNothing) {
-      setError('Add a Discogs release ID, or switch to "Any copy". This item has no pressing details saved.')
+      setError('Pick what makes it special (a country or an edition), add a Discogs release ID, or switch to "Any copy".')
       return
     }
     setSaving(true)
     setError('')
-    const message = await onSave({ maxPrice: value, minMedia, minSleeve, scope, discogsReleaseId })
+    const message = await onSave({ maxPrice: value, minMedia, minSleeve, scope, discogsReleaseId, wantCountries, wantTags })
     setSaving(false)
     if (message) setError(message)
   }
@@ -49,7 +77,9 @@ function RequestEditor({ item, request, matches, onSave, onRemove, onPause, onDi
       minMedia: request.min_media || '',
       minSleeve: request.min_sleeve || '',
       scope: request.scope,
-      discogsReleaseId: request.discogs_release_id ? String(request.discogs_release_id) : ''
+      discogsReleaseId: request.discogs_release_id ? String(request.discogs_release_id) : '',
+      wantCountries: request.want_countries || [],
+      wantTags: request.want_tags || []
     })
     setSaving(false)
     if (message) setError(message)
@@ -104,13 +134,39 @@ function RequestEditor({ item, request, matches, onSave, onRemove, onPause, onDi
 
         {scope === 'pressing' && (
           <>
+            <label className="text-text-muted text-xs self-start pt-1">Pressed in</label>
+            <div>
+              <div className="flex flex-wrap gap-1.5">
+                {[...COUNTRY_CHOICES, ...wantCountries.filter((c) => !COUNTRY_CHOICES.some((x) => x.toLowerCase() === c.toLowerCase()))].map((c) => (
+                  <button key={c} type="button" onClick={() => toggle(wantCountries, setWantCountries, c)} className={chip(wantCountries.some((x) => x.toLowerCase() === c.toLowerCase()))}>{c}</button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1.5 mt-1.5">
+                <input type="text" value={otherCountry} onChange={(e) => setOtherCountry(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addOtherCountry() } }} placeholder="Another country" className={`${inputClass} w-36`} />
+                <button type="button" onClick={addOtherCountry} className="bg-transparent border border-border text-text-muted text-xs px-2 py-1.5 rounded cursor-pointer">Add</button>
+              </div>
+              <p className="m-0 mt-1 text-[11px] text-text-faint">Pick any. A copy from any of them matches. Leave empty if the country doesn&rsquo;t matter.</p>
+            </div>
+
+            <label className="text-text-muted text-xs self-start pt-1">It must be</label>
+            <div>
+              <div className="flex flex-wrap gap-1.5">
+                {EDITION_CHOICES.map((t) => (
+                  <button key={t} type="button" onClick={() => toggle(wantTags, setWantTags, t)} className={chip(wantTags.some((x) => x.toLowerCase() === t.toLowerCase()))}>{shortTag(t)}</button>
+                ))}
+              </div>
+              <p className="m-0 mt-1 text-[11px] text-text-faint">Copies must carry every edition you pick, as tagged by the seller.</p>
+            </div>
+
             <label className="text-text-muted text-xs">Discogs release ID</label>
             <div>
               <input type="number" value={discogsReleaseId} onChange={(e) => setDiscogsReleaseId(e.target.value)} placeholder="optional" className={`${inputClass} w-32`} />
               <p className="m-0 mt-1 text-[11px] text-text-faint">
                 {discogsReleaseId
                   ? 'Only copies listed as this exact release will match.'
-                  : savedDetail.length
+                  : traitCount > 0
+                    ? 'Without one, copies must match the country and editions you picked above.'
+                    : savedDetail.length
                     ? `Without one, copies must state the details saved on this item: ${savedDetail.join(' · ')}.`
                     : 'This item has no pressing details saved, so a release ID is needed.'}
               </p>

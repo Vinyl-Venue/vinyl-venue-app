@@ -64,7 +64,8 @@ function AddAlbumForm({
   existingArtists,
   existingLabels,
   existingPressingCountries,
-  existingAlbums = []
+  existingAlbums = [],
+  wantMode = false
 }) {
   const [title, setTitle] = useState('')
   const [artist, setArtist] = useState('')
@@ -349,7 +350,7 @@ function AddAlbumForm({
     logIdentification('search', { kind: 'album', masterId: String(item.masterId), total: all.length })
     lastFilterKey.current = filterKey()
     searchTypedPressings().then((extra) => { if (extra.length) setVersions((cur) => mergeVersions(cur, extra)) })
-    setScanNote(`${total && total > all.length ? `${all.length} of ${total}` : all.length} pressing${all.length === 1 ? '' : 's'} of this album loaded. Answer the questions below to pick yours.`)
+    setScanNote(`${total && total > all.length ? `${all.length} of ${total}` : all.length} pressing${all.length === 1 ? '' : 's'} of this album loaded. Answer the questions below to pick the one you want.`.replace('pick the one you want', wantMode ? 'pick the one you want' : 'pick yours'))
   }
 
   // The seller can't tell which pressing: keep the album, mark the pressing unconfirmed.
@@ -1087,6 +1088,7 @@ function AddAlbumForm({
           loadingId={discogsLoadingId}
           onPick={handleSelectRelease}
           onCantTell={handleCantTell}
+          wantMode={wantMode}
         />
       )}
 
@@ -1190,7 +1192,7 @@ function AddAlbumForm({
         >
           {CONDITION_OPTIONS.map((option) => (
             <option key={option.value} value={option.value}>
-              Sleeve: {option.label}
+              {wantMode ? (option.value === '' ? 'Sleeve wanted: any condition' : option.value === 'M' ? 'Sleeve wanted: Mint (M) only' : `Sleeve wanted: ${option.label} or better`) : `Sleeve: ${option.label}`}
             </option>
           ))}
         </select>
@@ -1201,7 +1203,7 @@ function AddAlbumForm({
         >
           {CONDITION_OPTIONS.map((option) => (
             <option key={option.value} value={option.value}>
-              Media: {option.label}
+              {wantMode ? (option.value === '' ? 'Media wanted: any condition' : option.value === 'M' ? 'Media wanted: Mint (M) only' : `Media wanted: ${option.label} or better`) : `Media: ${option.label}`}
             </option>
           ))}
         </select>

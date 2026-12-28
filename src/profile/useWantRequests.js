@@ -22,9 +22,10 @@ export function requestSummary(request, liveCount) {
   if (isExpired(request)) return 'Alert expired'
   if (!request.active) return 'Alert paused'
   const grade = request.min_media ? ` · ${request.min_media} or better` : ''
+  const traits = request.scope === 'pressing' ? [...(request.want_countries || []), ...(request.want_tags || [])].slice(0, 2).map((t) => ` · ${t.startsWith('Mobile Fidelity') ? 'MFSL' : t}`).join('') : ''
   const left = daysLeft(request)
   const ending = left ? ` · ends in ${left}d` : ''
-  return `Alert ${money(request.max_price).replace('.00', '')}${grade}${liveCount ? ` · ${liveCount} cop${liveCount === 1 ? 'y' : 'ies'}` : ''}${ending}`
+  return `Alert ${money(request.max_price).replace('.00', '')}${grade}${traits}${liveCount ? ` · ${liveCount} cop${liveCount === 1 ? 'y' : 'ies'}` : ''}${ending}`
 }
 
 // Standing requests on the owner's Most Wanted items, with the copies currently matching them.
@@ -70,6 +71,8 @@ export function useWantRequests({ viewerId, enabled }) {
       min_sleeve: form.minSleeve || null,
       scope: form.scope === 'pressing' ? 'pressing' : 'any',
       discogs_release_id: form.scope === 'pressing' && form.discogsReleaseId ? Number(form.discogsReleaseId) : null,
+      want_countries: form.scope === 'pressing' ? (form.wantCountries || []) : [],
+      want_tags: form.scope === 'pressing' ? (form.wantTags || []) : [],
       active: true,
       expires_at: new Date(Date.now() + REQUEST_DAYS * 86400000).toISOString()
     }

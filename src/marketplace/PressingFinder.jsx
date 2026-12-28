@@ -148,7 +148,7 @@ function Badges({ c, popular, check, twins, runout, art }) {
 
 // Guided "which pressing do you have?" — asks one easy question at a time,
 // then shows photos side by side once only a few candidates are left.
-function PressingFinder({ candidates, onPick, onCantTell, onReject = null, loadingId, barcode, entered = null, total = null, onLoadMore = null }) {
+function PressingFinder({ candidates, onPick, onCantTell, onReject = null, loadingId, barcode, entered = null, total = null, onLoadMore = null, wantMode = false }) {
   // What the user already typed in the form (label, catalogue no., country, year, edition).
   // Pressings that fit it are ranked first and badged, but nothing is hidden.
   const enteredKey = JSON.stringify(entered || {})
@@ -200,7 +200,7 @@ function PressingFinder({ candidates, onPick, onCantTell, onReject = null, loadi
   const dedup = useMemo(() => collapseDuplicates(remainingRaw, previews, needIds), [remainingRaw, previews, needIds])
   const remaining = dedup.list
   const dedupePending = needIds && remainingRaw.some((c) => !previews[c.id])
-  const question = useMemo(() => bestQuestion(remaining, skipped), [remaining, skipped])
+  const question = useMemo(() => bestQuestion(remaining, skipped, wantMode), [remaining, skipped, wantMode])
   const popularId = useMemo(() => {
     const withHave = remaining.filter((c) => c.have != null)
     if (withHave.length < 2) return null
@@ -341,7 +341,7 @@ function PressingFinder({ candidates, onPick, onCantTell, onReject = null, loadi
         <p className="m-0 mb-2 text-[12px] text-text-muted">
           {total != null && total > candidates.length
             ? `Loaded ${candidates.length} of the ${total} pressings Discogs lists for this album. `
-            : 'Not seeing yours? '}
+            : (wantMode ? 'Not seeing it? ' : 'Not seeing yours? ')}
           {onLoadMore && (
             <button type="button" onClick={onLoadMore} className="text-accent bg-transparent border-0 p-0 underline cursor-pointer text-[12px]">
               Search Discogs for ones matching what I typed
@@ -384,7 +384,7 @@ function PressingFinder({ candidates, onPick, onCantTell, onReject = null, loadi
               onClick={() => setSkipped((s) => new Set([...s, question.key]))}
               className="text-[13px] border border-dashed border-border rounded px-3 py-1.5 bg-transparent text-text-muted cursor-pointer hover:border-accent"
             >
-              Not sure
+              {wantMode ? 'Doesn’t matter' : 'Not sure'}
             </button>
           </div>
         </div>
@@ -503,7 +503,7 @@ function PressingFinder({ candidates, onPick, onCantTell, onReject = null, loadi
                     onClick={() => onPick(c, { runout: runoutResults.get(c.id)?.status, dupIds: dedup.dupIds.get(c.id) || [], rank: shown.findIndex((x) => x.id === c.id) + 1, listSize: shown.length, art: artOf(c)?.verdict || null })}
                     className="text-[13px] bg-accent text-bg border-0 rounded px-3 py-1.5 cursor-pointer disabled:opacity-60"
                   >
-                    {loadingId === c.id ? 'Loading...' : 'This is mine'}
+                    {loadingId === c.id ? 'Loading...' : (wantMode ? 'This is the one I want' : 'This is mine')}
                   </button>
                   {onReject && (
                     <button
@@ -557,7 +557,7 @@ function PressingFinder({ candidates, onPick, onCantTell, onReject = null, loadi
         onClick={() => onCantTell(remaining.length ? remaining : all)}
         className="mt-3 text-[12px] text-text-muted bg-transparent border-0 p-0 underline cursor-pointer"
       >
-        I can’t tell which one is mine
+        {wantMode ? 'I’m not sure which pressing I want' : 'I can’t tell which one is mine'}
       </button>
     </div>
   )

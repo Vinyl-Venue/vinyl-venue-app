@@ -88,6 +88,7 @@ function WishlistPanel({ isOwnProfile, wishlist, requests = null }) {
             </button>
           </div>
           <AddAlbumForm
+            wantMode
             onAddAlbum={async (item) => {
               const result = await handleAddWishlistItem(item)
               // Close only when it really saved; a missing rank leaves the form as it is.

@@ -75,7 +75,15 @@ function groups(cands, get, loose = false) {
 
 // Picks the question that splits the remaining candidates most evenly,
 // weighted by how easy it is to answer from the sleeve.
-export function bestQuestion(cands, skipped = new Set()) {
+// Wording for someone choosing a pressing they WANT (Most Wanted), who is not holding the record.
+const WANT_TEXT = {
+  country: ['Which country should the pressing be from?', 'For example, a US first press or a UK original.'],
+  year: ['What year should it be from?', 'The year of the pressing you are hunting for.'],
+  label: ['Which label should it be on?', 'The label of the pressing you want.'],
+  catno: ['Which catalog number should it have?', 'The catalog number of the pressing you want.']
+}
+
+export function bestQuestion(cands, skipped = new Set(), want = false) {
   if (cands.length < 2) return null
   let best = null
   const consider = (key, weight, ask, hint, options, extra = {}) => {
@@ -87,7 +95,7 @@ export function bestQuestion(cands, skipped = new Set()) {
   for (const a of ATTRS) {
     const g = groups(cands, a.get, !!a.same)
     const options = [...g.entries()].map(([value, count]) => ({ value, count })).sort((x, y) => y.count - x.count)
-    consider(a.key, a.weight, a.ask, a.hint, options)
+    consider(a.key, a.weight, want ? WANT_TEXT[a.key][0] : a.ask, want ? WANT_TEXT[a.key][1] : a.hint, options)
   }
   // Edition words (Reissue, Stereo, Limited Edition, Gatefold…) as yes/no questions.
   const allTokens = new Set()
@@ -95,9 +103,9 @@ export function bestQuestion(cands, skipped = new Set()) {
   for (const t of allTokens) {
     const yes = cands.filter((c) => c.tokens.has(t)).length
     if (yes === 0 || yes === cands.length) continue
-    consider(`flag:${t}`, 0.85, `Does your record say or have “${t}”?`, 'Look for a sticker, text on the cover, or the centre label.', [
-      { value: 'yes', label: 'Yes', count: yes },
-      { value: 'no', label: 'No', count: cands.length - yes }
+    consider(`flag:${t}`, 0.85, want ? `Should the pressing you want say or have “${t}”?` : `Does your record say or have “${t}”?`, want ? 'Pick what matters for the copy you are hunting for.' : 'Look for a sticker, text on the cover, or the centre label.', [
+      { value: 'yes', label: want ? 'Yes, it should' : 'Yes', count: yes },
+      { value: 'no', label: want ? 'No, it shouldn\u2019t' : 'No', count: cands.length - yes }
     ], { flag: t })
   }
   return best
