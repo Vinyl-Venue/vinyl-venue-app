@@ -16,6 +16,7 @@ import { supabase } from './supabaseClient'
 import AcquisitionFields from './history/AcquisitionFields'
 import { EMPTY_ACQUISITION, hasAcquisition } from './history/eventData'
 import { discogsSearch, discogsFetchRelease, discogsVersions } from './utils'
+import ReferenceLookup from './ReferenceLookup'
 
 export const CONDITION_OPTIONS = [
   { value: '', label: 'Select condition' },
@@ -597,6 +598,42 @@ function AddAlbumForm({
     setVersions([])
   }
 
+  // Applies a pressing picked from the reference catalog (test panel). Same effect as picking a Discogs pressing:
+  // the form is snapshotted first so "Not a match" can put everything back.
+  function applyReferencePressing(r) {
+    setPrePick({
+      id: String(r.discogs_release_id),
+      dupIds: [],
+      title, artist, year, genre, label, pressingCountry, matrixNumber, catalogNumber, format, vinylColor, edition, pressingYear, barcode,
+      imagePreviewUrl, discogsImageUrl, tracklist, credits, discogsMeta
+    })
+    if (r.title) setTitle(r.title)
+    if (r.artist) setArtist(r.artist)
+    if (/^\d{4}$/.test(r.year_first_released || '')) setYear(String(r.year_first_released))
+    if (r.genre && GENRE_OPTIONS.includes(r.genre)) setGenre(r.genre)
+    if (r.label) setLabel(r.label)
+    if (r.pressing_country) setPressingCountry(r.pressing_country)
+    if (r.catalog_number) setCatalogNumber(r.catalog_number)
+    if (r.format) setFormat(r.format)
+    if (r.vinyl_color) setVinylColor(r.vinyl_color)
+    if (r.edition) setEdition(r.edition)
+    if (/^\d{4}$/.test(r.year_pressed || '')) setPressingYear(String(r.year_pressed))
+    if (r.barcode) setBarcode(r.barcode)
+    // What the person read off their own record is kept; the catalog only fills an empty box.
+    const runout = [r.matrix_side_a, r.matrix_side_b].filter(Boolean).join(' / ')
+    if (runout && !matrixNumber.trim() && !deadwax.trim()) setMatrixNumber(runout)
+    setDiscogsMeta({
+      discogsReleaseId: String(r.discogs_release_id),
+      discogsMasterId: r.discogs_master_id ? String(r.discogs_master_id) : null,
+      styles: r.style_1 || '',
+      discogsHave: null,
+      discogsWant: null,
+      pressingStatus: 'confirmed'
+    })
+    setDiscogsResults([])
+    setVersions([])
+  }
+
   function rejectIds(ids) {
     logIdentification('reject', { ids: ids.map(String).slice(0, 10) })
     setRejectedIds((prev) => new Set([...prev, ...ids.map(String)]))
@@ -915,6 +952,17 @@ function AddAlbumForm({
         )}
         {!showStart && barcodeControl}
       </div>
+
+      {!editingAlbum && !discogsMeta.discogsReleaseId && (
+        <ReferenceLookup
+          artist={artist}
+          title={title}
+          catalogNumber={catalogNumber}
+          barcode={barcode}
+          runout={deadwax || matrixNumber}
+          onApply={applyReferencePressing}
+        />
+      )}
 
       {!editingAlbum && !discogsMeta.discogsReleaseId && versions.length === 0 && discogsResults.length === 0 && !discogsSearching && (
         <p className="font-sans text-xs text-text-faint mb-2">Pressings from Discogs appear as soon as you enter a title and artist.</p>
